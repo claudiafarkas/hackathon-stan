@@ -4,8 +4,7 @@ import { ProfileConnection, connectionErrorMessage } from "@/components/connecti
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
 import {
-  countConfirmedConnections,
-  countPendingConnections,
+  countConnectionStatuses,
   getAcceptedEvents,
   getSwitcherUsers,
   getUser,
@@ -56,12 +55,13 @@ export default async function UserProfilePage({
     );
   }
 
-  const [url, events, connectionCount, potentialCount] = await Promise.all([
+  const [url, events, counts] = await Promise.all([
     getPublicOrigin().then((origin) => profileUrl(origin, user.id)),
     getAcceptedEvents(user.id),
-    countConfirmedConnections(user.id),
-    countPendingConnections(user.id),
+    countConnectionStatuses(user.id),
   ]);
+  const connectionCount = counts.confirmed;
+  const potentialCount = counts.pending;
   const qrDataUrl = await profileQrDataUrl(url);
 
   return (

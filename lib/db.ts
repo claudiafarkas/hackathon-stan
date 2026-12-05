@@ -38,7 +38,7 @@ export function getSql(): postgres.Sql {
       prepare: false,
       fetch_types: false,
       ssl: "require",
-      max: process.env.VERCEL ? 1 : 10,
+      max: process.env.VERCEL ? 4 : 10,
       idle_timeout: 20,
       connect_timeout: 15,
     });
@@ -112,9 +112,16 @@ export async function getUser(id: string): Promise<User | null> {
 }
 
 export async function getSwitcherUsers(): Promise<User[]> {
-  const users = await Promise.all(SWITCHER_IDS.map((id) => getUser(id)));
-  return users.map((user, index) => {
-    if (!user) throw new Error(`LinkUp seed is missing ${SWITCHER_IDS[index]}`);
+  const rows = await query<User>(
+    `SELECT ${USER_COLUMNS}
+     FROM users
+     WHERE id IN ($1, $2)`,
+    [SWITCHER_IDS[0], SWITCHER_IDS[1]],
+  );
+  const byId = new Map(rows.map((user) => [user.id, user]));
+  return SWITCHER_IDS.map((id) => {
+    const user = byId.get(id);
+    if (!user) throw new Error(`LinkUp seed is missing ${id}`);
     return user;
   });
 }
@@ -294,6 +301,24 @@ export async function countConfirmedConnections(userId: string): Promise<number>
 
 export async function countPendingConnections(userId: string): Promise<number> {
   return countConnections(userId, "pending");
+}
+
+export async function countConnectionStatuses(
+  userId: string,
+): Promise<{ confirmed: number; pending: number }> {
+  if (!isProfileUserId(userId)) return { confirmed: 0, pending: 0 };
+  const row = await queryOne<{ confirmed: number | string; pending: number | string }>(
+    `SELECT
+       COUNT(*) FILTER (WHERE status = 'confirmed')::int AS confirmed,
+       COUNT(*) FILTER (WHERE status = 'pending')::int AS pending
+     FROM connections
+     WHERE user_a_id = $1 OR user_b_id = $1`,
+    [userId],
+  );
+  return {
+    confirmed: Number(row?.confirmed ?? 0),
+    pending: Number(row?.pending ?? 0),
+  };
 }
 
 async function countConnections(userId: string, status: ConnectionStatus): Promise<number> {

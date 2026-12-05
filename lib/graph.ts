@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getUser, query } from "./db";
+import { getUser, query, type User } from "./db";
 import { eventColor } from "./event-color";
 import type { LayoutGraph, LayoutPerson } from "./graph-layout";
 import type { GraphLegendEvent, GraphTableRow } from "./graph-types";
@@ -64,33 +64,62 @@ const PENDING_SQL = `
 `;
 
 // Potentials through a confirmed neighbor are computed, not stored.
+// One query returns each neighbor's five newest, in that same order.
 const DOTTED_SQL = `
-  SELECT ${LINK_COLUMNS}
-  FROM connections c
-  JOIN users u
-    ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
-  LEFT JOIN events e ON e.id = c.event_id
-  WHERE c.status = 'confirmed'
-    AND (c.user_a_id = $1 OR c.user_b_id = $1)
-    AND u.id != $2
-    AND u.id NOT IN (
-      SELECT CASE WHEN c2.user_a_id = $2 THEN c2.user_b_id ELSE c2.user_a_id END
-      FROM connections c2
-      WHERE c2.status = 'confirmed'
-        AND (c2.user_a_id = $2 OR c2.user_b_id = $2)
-    )
-  ORDER BY c.confirmed_at DESC, u.id ASC
-  LIMIT 5
+  WITH viewer_confirmed AS (
+    SELECT CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END AS person_id
+    FROM connections c
+    WHERE c.status = 'confirmed'
+      AND (c.user_a_id = $1 OR c.user_b_id = $1)
+  )
+  SELECT
+    ranked.neighbor_id,
+    ranked.id, ranked.name, ranked.email, ranked.linkedin_url, ranked.industry, ranked.title,
+    ranked.confirmed_at, ranked.created_at, ranked.event_id, ranked.event_name
+  FROM (
+    SELECT
+      vc.person_id AS neighbor_id,
+      u.id AS id, u.name AS name, u.email AS email, u.linkedin_url AS linkedin_url,
+      u.industry AS industry, u.title AS title,
+      c.confirmed_at AS confirmed_at, c.created_at AS created_at,
+      c.event_id AS event_id, e.name AS event_name,
+      ROW_NUMBER() OVER (
+        PARTITION BY vc.person_id
+        ORDER BY c.confirmed_at DESC, u.id ASC
+      ) AS rn
+    FROM viewer_confirmed vc
+    JOIN connections c
+      ON c.status = 'confirmed'
+     AND (c.user_a_id = vc.person_id OR c.user_b_id = vc.person_id)
+    JOIN users u
+      ON u.id = CASE WHEN c.user_a_id = vc.person_id THEN c.user_b_id ELSE c.user_a_id END
+    LEFT JOIN events e ON e.id = c.event_id
+    WHERE u.id <> $1
+      AND u.id NOT IN (SELECT person_id FROM viewer_confirmed)
+  ) ranked
+  WHERE ranked.rn <= 5
+  ORDER BY ranked.neighbor_id, ranked.rn
 `;
 
-export async function getPersonalGraph(viewerId: string): Promise<PersonalGraph | null> {
-  const viewer = await getUser(viewerId);
+export async function getPersonalGraph(
+  viewerId: string,
+  knownViewer?: User | null,
+): Promise<PersonalGraph | null> {
+  const viewer = knownViewer?.id === viewerId ? knownViewer : await getUser(viewerId);
   if (!viewer) return null;
 
-  const [solids, pending] = await Promise.all([
+  const [solids, pending, dottedRows] = await Promise.all([
     query<GraphLink>(SOLID_SQL, [viewerId]),
     query<GraphLink>(PENDING_SQL, [viewerId]),
+    query<GraphLink & { neighbor_id: string }>(DOTTED_SQL, [viewerId]),
   ]);
+  const dottedByNeighbor = new Map<string, GraphLink[]>();
+  for (const row of dottedRows) {
+    const list = dottedByNeighbor.get(row.neighbor_id) ?? [];
+    const { neighbor_id: _neighborId, ...person } = row;
+    list.push(person);
+    dottedByNeighbor.set(row.neighbor_id, list);
+  }
 
   return {
     viewer: {
@@ -101,12 +130,10 @@ export async function getPersonalGraph(viewerId: string): Promise<PersonalGraph 
       industry: viewer.industry,
       title: viewer.title,
     },
-    solids: await Promise.all(
-      solids.map(async (solid) => ({
-        ...solid,
-        dotted: await query<GraphLink>(DOTTED_SQL, [solid.id, viewerId]),
-      })),
-    ),
+    solids: solids.map((solid) => ({
+      ...solid,
+      dotted: dottedByNeighbor.get(solid.id) ?? [],
+    })),
     pending,
   };
 }

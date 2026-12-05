@@ -46,14 +46,14 @@ To run it again, `npm run reset`, then refresh both windows.
 
 ## Demo host
 
-The phone URL is the owner's Vercel project `linkup-demo`, on HTTPS, not localhost. The database is the owner's demo Supabase project, not the real project from Section 8. Preview deployments use that same demo database. Both accounts have to be the owner's. This checkout is not signed into Vercel or Supabase, so those projects are not created yet and there is no public URL.
+The phone URL is the owner's Vercel project `hackathon-stan`: https://hackathon-stan.vercel.app. The database is the owner's Supabase project `hackathon-stan` (`gdepdixyxquvavdfruky`). Preview deployments use that same demo database. The real Supabase project is Section 8 and is not used here.
 
-When `linkup-demo` exists, its server environment is:
+Server environment on `hackathon-stan`:
 
 | Variable | Value |
 | --- | --- |
 | `DEMO_MODE` | `true` |
 | `DATABASE_URL` | Demo Supabase transaction pooler, port 6543. Server only. |
-| `LINKUP_ORIGIN` | The project's `https://….vercel.app` origin. QR codes encode `{origin}/u/{userId}`. |
+| `LINKUP_ORIGIN` | `https://hackathon-stan.vercel.app`. QR codes encode `{origin}/u/{userId}`. |
 
 `npm run dev` uses the same `DATABASE_URL`. A phone on cellular data opens that public origin for Sarah's QR, the profile, and the camera scan. The paste-link path on the scanner still works when the camera is unavailable.

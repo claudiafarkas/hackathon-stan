@@ -4,8 +4,7 @@ import { GraphWorkspace } from "@/components/graph-workspace";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
 import {
-  countConfirmedConnections,
-  countPendingConnections,
+  countConnectionStatuses,
   getAcceptedEvents,
   getSwitcherUsers,
   listConnectionsFor,
@@ -37,15 +36,16 @@ export default async function HomePage({
   const view = viewParam === "table" ? "table" : "graph";
   const name = currentUser?.name;
   const connectMessage = connectionErrorMessage(connectError);
-  const [connections, events, connectionCount, potentialCount, graph] = currentUser
+  const [connections, events, counts, graph] = currentUser
     ? await Promise.all([
         listConnectionsFor(currentUser.id),
         getAcceptedEvents(currentUser.id),
-        countConfirmedConnections(currentUser.id),
-        countPendingConnections(currentUser.id),
-        getPersonalGraph(currentUser.id),
+        countConnectionStatuses(currentUser.id),
+        getPersonalGraph(currentUser.id, currentUser),
       ])
-    : [[], [], 0, 0, null];
+    : [[], [], { confirmed: 0, pending: 0 }, null];
+  const connectionCount = counts.confirmed;
+  const potentialCount = counts.pending;
   const incoming = connections.filter(
     (connection) => connection.status === "pending" && connection.requested_by !== currentUser?.id,
   );

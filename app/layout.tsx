@@ -7,6 +7,8 @@ const inter = Inter({
   display: "swap",
 });
 
+export const preferredRegion = "pdx1";
+
 export const metadata: Metadata = {
   title: "LinkUp",
   description: "A personal connection graph.",
