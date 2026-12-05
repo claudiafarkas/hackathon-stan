@@ -12,6 +12,8 @@ export type GraphPerson = {
   name: string;
   email: string;
   linkedin_url: string | null;
+  industry: string | null;
+  title: string | null;
 };
 
 export type GraphLink = GraphPerson & {
@@ -33,6 +35,7 @@ export type PersonalGraph = {
 
 const LINK_COLUMNS = `
   u.id AS id, u.name AS name, u.email AS email, u.linkedin_url AS linkedin_url,
+  u.industry AS industry, u.title AS title,
   c.confirmed_at AS confirmed_at, c.created_at AS created_at,
   c.event_id AS event_id, e.name AS event_name
 `;
@@ -95,6 +98,8 @@ export function getPersonalGraph(viewerId: string): PersonalGraph | null {
       name: viewer.name,
       email: viewer.email,
       linkedin_url: viewer.linkedin_url,
+      industry: viewer.industry,
+      title: viewer.title,
     },
     solids: solids.map((solid) => ({
       ...solid,
@@ -174,6 +179,8 @@ function layoutPerson(
     name: person.name,
     email: person.email,
     linkedin_url: person.linkedin_url,
+    industry: person.industry,
+    title: person.title,
     color: "#16181d",
     eventName: null,
     at: null,

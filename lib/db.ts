@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { canonicalLumaUrl, sameEventUrl } from "./luma-url";
 import type { ParsedEvent } from "./parsed-event";
 import { isProfileUserId } from "./profile-link";
-import { migrate, seed } from "./seed";
+import { ensureProfileFields, migrate, seed } from "./seed";
 
 const DB_PATH = path.join(process.cwd(), "data", "linkup.sqlite");
 
@@ -18,13 +18,18 @@ export type User = {
   name: string;
   email: string;
   linkedin_url: string | null;
+  industry: string | null;
+  title: string | null;
   created_at: string;
 };
 
 export const SWITCHER_IDS = ["user_sarah", "user_john"] as const;
 
 export function getDb(): Database.Database {
-  if (globalForDb.linkupDb) return globalForDb.linkupDb;
+  if (globalForDb.linkupDb) {
+    ensureProfileFields(globalForDb.linkupDb);
+    return globalForDb.linkupDb;
+  }
 
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new Database(DB_PATH);
@@ -40,7 +45,7 @@ export function getDb(): Database.Database {
 export function getUser(id: string): User | null {
   const row = getDb()
     .prepare(
-      `SELECT id, name, email, linkedin_url, created_at
+      `SELECT id, name, email, linkedin_url, industry, title, created_at
        FROM users
        WHERE id = ?`,
     )
@@ -51,7 +56,7 @@ export function getUser(id: string): User | null {
 export function getSwitcherUsers(): User[] {
   const db = getDb();
   const stmt = db.prepare(
-    `SELECT id, name, email, linkedin_url, created_at
+    `SELECT id, name, email, linkedin_url, industry, title, created_at
      FROM users
      WHERE id = ?`,
   );

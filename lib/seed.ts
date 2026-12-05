@@ -7,6 +7,8 @@ export function migrate(db: Database.Database) {
       name TEXT NOT NULL,
       email TEXT NOT NULL,
       linkedin_url TEXT,
+      industry TEXT,
+      title TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -43,6 +45,7 @@ export function migrate(db: Database.Database) {
 
     CREATE UNIQUE INDEX IF NOT EXISTS connections_pair ON connections (user_a_id, user_b_id);
   `);
+  ensureProfileFields(db);
 }
 
 export function seed(db: Database.Database) {
@@ -52,8 +55,8 @@ export function seed(db: Database.Database) {
   if (existing) return;
 
   const insertUsers = db.prepare(`
-    INSERT INTO users (id, name, email, linkedin_url, created_at)
-    VALUES (@id, @name, @email, @linkedin_url, @created_at)
+    INSERT INTO users (id, name, email, linkedin_url, industry, title, created_at)
+    VALUES (@id, @name, @email, @linkedin_url, @industry, @title, @created_at)
   `);
   const insertEvent = db.prepare(`
     INSERT INTO events (
@@ -104,15 +107,15 @@ export function resetToSeed(db: Database.Database) {
 const CREATED_AT = "2026-09-01T15:00:00.000Z";
 
 const USERS = [
-  person("user_sarah", "Sarah Chen", "sarah.chen"),
-  person("user_john", "John Hale", "john.hale"),
-  person("user_maya", "Maya Patel", "maya.patel"),
-  person("user_leo", "Leo Kim", "leo.kim"),
-  person("user_avery", "Avery Brooks", "avery.brooks"),
-  person("user_ben", "Ben Alvarez", "ben.alvarez"),
-  person("user_camille", "Camille Nguyen", "camille.nguyen"),
-  person("user_diego", "Diego Morales", "diego.morales"),
-  person("user_elena", "Elena Rossi", "elena.rossi"),
+  person("user_sarah", "Sarah Chen", "sarah.chen", "Tech", "Sr. Data Science"),
+  person("user_john", "John Hale", "john.hale", "Finance", "Investor"),
+  person("user_maya", "Maya Patel", "maya.patel", "Design", "Product Designer"),
+  person("user_leo", "Leo Kim", "leo.kim", "Tech", "Engineer"),
+  person("user_avery", "Avery Brooks", "avery.brooks", "Media", "Editor"),
+  person("user_ben", "Ben Alvarez", "ben.alvarez", "Health", "Clinician"),
+  person("user_camille", "Camille Nguyen", "camille.nguyen", "Climate", "Founder"),
+  person("user_diego", "Diego Morales", "diego.morales", "Education", "Teacher"),
+  person("user_elena", "Elena Rossi", "elena.rossi", "Hospitality", "Chef"),
 ];
 
 const EVENTS = [
@@ -217,14 +220,33 @@ const CONNECTIONS = [
   }),
 ];
 
-function person(id: string, name: string, slug: string) {
+function person(id: string, name: string, slug: string, industry: string, title: string) {
   return {
     id,
     name,
     email: `${slug}@example.com`,
     linkedin_url: `https://www.linkedin.com/in/${slug}`,
+    industry,
+    title,
     created_at: CREATED_AT,
   };
+}
+
+export function ensureProfileFields(db: Database.Database) {
+  const columns = db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[];
+  const names = new Set(columns.map((column) => column.name));
+  if (!names.has("industry")) db.exec(`ALTER TABLE users ADD COLUMN industry TEXT`);
+  if (!names.has("title")) db.exec(`ALTER TABLE users ADD COLUMN title TEXT`);
+
+  const update = db.prepare(
+    `UPDATE users
+     SET industry = @industry, title = @title
+     WHERE id = @id AND industry IS NULL AND title IS NULL`,
+  );
+  const write = db.transaction(() => {
+    for (const user of USERS) update.run(user);
+  });
+  write();
 }
 
 function participation(userId: string, eventId: string, updatedAt: string) {

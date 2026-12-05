@@ -7,6 +7,8 @@ export type LayoutPerson = {
   name: string;
   email: string;
   linkedin_url: string | null;
+  industry: string | null;
+  title: string | null;
   color: string;
   eventName: string | null;
   at: string | null;
@@ -35,6 +37,8 @@ export type LaidOutNode = {
   name: string;
   email: string;
   linkedin_url: string | null;
+  industry: string | null;
+  title: string | null;
   role: GraphRole;
   linkKind: LayoutLinkKind | "you";
   color: string;
@@ -274,6 +278,8 @@ function placeNode(
     name: person.name,
     email: person.email,
     linkedin_url: person.linkedin_url,
+    industry: person.industry,
+    title: person.title,
     role,
     linkKind: role === "viewer" ? "you" : person.linkKind,
     color: person.color,

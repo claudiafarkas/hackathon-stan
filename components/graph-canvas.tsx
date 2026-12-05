@@ -238,6 +238,12 @@ function ProfileBubble({
             {roleLabel(node)}
           </p>
           <h3 className="mt-1 text-lg font-semibold tracking-tight">{node.name}</h3>
+          {node.industry || node.title ? (
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {node.industry ? <BubbleTag label="Industry" value={node.industry} /> : null}
+              {node.title ? <BubbleTag label="Title" value={node.title} /> : null}
+            </ul>
+          ) : null}
         </div>
         <button
           type="button"
@@ -280,6 +286,15 @@ function ProfileBubble({
         View profile
       </Link>
     </div>
+  );
+}
+
+function BubbleTag({ label, value }: { label: string; value: string }) {
+  return (
+    <li className="inline-flex items-center gap-1 rounded-full border border-white/80 bg-white/70 px-2 py-0.5 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.8)]">
+      <span className="text-muted">{label}</span>
+      <span>{value}</span>
+    </li>
   );
 }
 

@@ -32,7 +32,13 @@ export function ProfileIdentity({
   return (
     <div>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">{user.name}</h1>
-      <p className="mt-1 text-sm text-muted">
+      {user.industry || user.title ? (
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {user.industry ? <ProfileTag label="Industry" value={user.industry} /> : null}
+          {user.title ? <ProfileTag label="Title" value={user.title} /> : null}
+        </ul>
+      ) : null}
+      <p className="mt-3 text-sm text-muted">
         {countLabel(connectionCount, "connection")}
         <span aria-hidden> · </span>
         {countLabel(potentialCount, "potential connection")}
@@ -99,6 +105,15 @@ export function ProfileIdentity({
         <AcceptedEvents events={events} canEdit={canEditEvents} />
       </div>
     </div>
+  );
+}
+
+function ProfileTag({ label, value }: { label: string; value: string }) {
+  return (
+    <li className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/50 px-3 py-1 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-md">
+      <span className="text-muted">{label}</span>
+      <span>{value}</span>
+    </li>
   );
 }
 
