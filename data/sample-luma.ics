@@ -1,0 +1,19 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Luma//Luma//EN
+CALSCALE:GREGORIAN
+METHOD:REQUEST
+BEGIN:VEVENT
+UID:evt-winter-salon@events.lu.ma
+DTSTAMP:20261205T150000Z
+DTSTART:20261212T180000Z
+DTEND:20261212T210000Z
+SUMMARY:Winter Salon
+LOCATION:The Reading Room\, 12 Bond Street
+URL:https://lu.ma/winter-salon
+DESCRIPTION:You're registered for Winter Salon.\n\nhttps://lu.ma/winter-salon
+STATUS:CONFIRMED
+ORGANIZER;CN=Luma:mailto:calendar-invite@lu.ma
+ATTENDEE;CUTYPE=INDIVIDUAL;ROLE=REQ-PARTICIPANT;PARTSTAT=ACCEPTED;CN=Sarah Chen:mailto:sarah.chen@example.com
+END:VEVENT
+END:VCALENDAR
