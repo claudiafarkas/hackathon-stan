@@ -1,7 +1,11 @@
+import { Suspense } from "react";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { GraphWorkspace } from "@/components/graph-workspace";
 import { HomeScreen } from "@/components/home-screen";
 import { ProfileIdentity } from "@/components/profile-identity";
+import { WelcomeGate } from "@/components/welcome-screen";
 import { getAcceptedEvents, getSwitcherUsers, listConnectionsFor } from "@/lib/db";
 import {
   getPersonalGraph,
@@ -13,14 +17,42 @@ import { layoutPersonalGraph } from "@/lib/graph-layout";
 import { getPublicOrigin, profileUrl } from "@/lib/origin";
 import { profileQrDataUrl } from "@/lib/qr";
 import { getCurrentUser } from "@/lib/session";
+import { WELCOME_COOKIE } from "@/lib/welcome";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+type HomeSearchParams = {
+  connectError?: string;
+  view?: string;
+  welcome?: string;
+};
+
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ connectError?: string; view?: string }>;
+  searchParams: Promise<HomeSearchParams>;
+}) {
+  const { welcome } = await searchParams;
+  if (welcome === "skip") redirect("/welcome/skip");
+
+  const seen = (await cookies()).get(WELCOME_COOKIE)?.value === "1";
+  const showWelcome = welcome === "1" || !seen;
+  const home = <HomeContent searchParams={searchParams} />;
+
+  if (!showWelcome) return home;
+
+  return (
+    <WelcomeGate>
+      <Suspense fallback={null}>{home}</Suspense>
+    </WelcomeGate>
+  );
+}
+
+async function HomeContent({
+  searchParams,
+}: {
+  searchParams: Promise<HomeSearchParams>;
 }) {
   const [{ connectError, view: viewParam }, currentUser, people] = await Promise.all([
     searchParams,

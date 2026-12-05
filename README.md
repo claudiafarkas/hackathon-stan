@@ -1,6 +1,6 @@
 # LinkUp
 
-Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Section 8, Google sign-in, is skipped. Section 9, the phone, is done. Sections 10 and 11 are the welcome screen and the profile, graph, and visibility pass.
+Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Section 8, Google sign-in, is skipped. Section 9, the phone, is done. Section 10, the welcome, is in the app. Section 11 is the profile, graph, and visibility pass.
 
 Each new chat should read that file and implement one section only.
 
@@ -33,7 +33,9 @@ Leave the dev server running, then refresh each browser. The session cookie stay
 
 Use two browsers, or a normal window and a private window, on the same local URL. The sign-in cookie belongs to one browser, so one window can stay Sarah while the other is John.
 
-1. Run `npm run reset` if an earlier pass connected Sarah and John or added an event. Sign the first window in as **Sarah Chen**.
+The first visit in a browser opens a welcome before the graph, including while home is still loading. Continue remembers that choice in this browser. Later visits go straight to the graph. The Welcome link under the LinkUp name opens it again on the local app and on https://hackathon-stan.vercel.app. A rehearsal skips it by opening `/welcome/skip` (locally, or https://hackathon-stan.vercel.app/welcome/skip). That records the welcome as passed and lands on the graph.
+
+1. Run `npm run reset` if an earlier pass connected Sarah and John or added an event. Open `/welcome/skip` so the welcome is already passed. Sign the first window in as **Sarah Chen**.
 2. Sarah's graph shows **Maya Patel** and **Leo Kim** on solid lines. John is not on the graph, and neither are Avery, Ben, Camille, Diego, or Elena. On her profile, point at **Studio Night** under Accepted events. Her QR code is on that profile. The link under the QR is her profile URL.
 3. In the second window, sign in as **John Hale**. His graph shows Avery, Ben, Camille, Diego, and Elena as solid lines, because he is already confirmed with them. Studio Night is on his history. His QR code is on his profile.
 4. In Sarah's window, choose **Scan a profile** and scan John's QR code. If the camera is unavailable, the scanner says to paste the profile link. Copy the link under John's QR, paste it into **Profile link**, and choose **Open profile**. That opens the same profile a scan would. Scanning or pasting does not connect them.
