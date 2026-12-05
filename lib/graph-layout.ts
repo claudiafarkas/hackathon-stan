@@ -28,7 +28,7 @@ export type LayoutGraph = {
 const RADIUS = 250;
 const CAMERA = 3.5;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
-const BOUNDS_PAD = 28;
+const BOUNDS_PAD = 36;
 
 export type GraphRole = "viewer" | "solid" | "dotted" | "pending";
 

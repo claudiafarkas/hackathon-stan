@@ -61,7 +61,7 @@ Set `DEMO_MODE=true` only on the demo project. The real project hides the switch
 
 Server queries use the Supabase Postgres transaction pooler (`DATABASE_URL`, port 6543) and stay in `lib/db.ts`. The browser never receives the database URL or the service role key. Tables match the data model in this file, in Postgres.
 
-Google sign-in is Section 8, through Supabase Auth on the real project only. The Google consent screen uses `openid email profile`. It does not request Gmail read access. Section 9 adds the iPhone home-screen app. Neither belongs in Sections 1–6.
+Google sign-in is Section 8, through Supabase Auth on the real project only. The Google consent screen uses `openid email profile`. It does not request Gmail read access. Section 9 adds the iPhone home-screen app. Section 10 adds the welcome screen. None of these belong in Sections 1–6.
 
 ## Data model
 
@@ -282,6 +282,30 @@ Done when:
 - The manifest does not cache connection or event writes. A refresh shows the current graph.
 
 Do not submit an App Store build. Do not add a native wrapper.
+
+### Section 10 — Welcome screen
+
+Add a first-open welcome that explains why LinkUp exists. It is the screen someone sees before the graph, including while the app is still loading. Build it after the demo link works, so the judging script can skip it.
+
+Done when:
+
+- The first visit shows the welcome before the home graph. A control continues into the app and remembers that choice on this browser. Later visits go straight to the graph.
+- The demo script from Section 6 can open the app with the welcome already passed, so a rehearsal is not blocked by it. A link on the real and demo sites can open the welcome again.
+- The copy below is the source. Present it as a few short passes, in this order: the problem, propinquity, Aristotle, the core principle. Keep the wording. Do not turn it into tips, scores, or a feature tour.
+- On the Aristotle pass, show a small original black-and-white outline drawing of Aristotle. A short line beside him says: "Friendship grows by sharing a life, not by collecting people." Draw it as simple line art on a transparent or white ground. Do not use a color portrait, a photo, or a copied engraving.
+- The screen uses the same light, quiet visual tone as the rest of LinkUp. It stays readable on an iPhone, including the home-screen app from Section 9.
+
+Source copy:
+
+The problem. Networking is often treated as a transactional activity. People exchange contact information, collect connections, and leave events with a list of people they may never interact with again. At the same time, people often have access to networks they do not fully understand. They may know someone who could introduce them to someone else, share a community with someone they want to meet, or repeatedly encounter the same people without realizing the opportunity to build familiarity. LinkUp aims to bridge the gap between meeting someone, understanding the network around you, and creating opportunities for future interactions.
+
+Propinquity. Propinquity refers to the role of proximity and repeated exposure in the development of interpersonal relationships. Being in shared environments, encountering people repeatedly, and having opportunities for interaction can contribute to familiarity and relationships forming. LinkUp builds on this idea by making shared environments and opportunities for repeated encounters more visible. Rather than encouraging people to collect contacts or message people, LinkUp can surface people you repeatedly encounter through shared events or communities, events where people in your network are participating, shared environments that create opportunities to reconnect, and connections who can help introduce you to people outside your immediate network. LinkUp cannot manufacture relationships or guarantee that familiarity will become friendship. It can make opportunities for interaction more visible.
+
+Aristotle. In Nicomachean Ethics, Books VIII and IX, Aristotle explores friendship (philia) and its role in a flourishing life. He distinguishes friendships based on utility, pleasure, and goodness or virtue. While friendships based on usefulness or pleasure can be meaningful, he considers friendship between good people, who wish each other well for the other's sake, to be friendship in its fullest form. He also emphasizes shared activity and spending time together. Friendship is not simply a feeling or an intention. It develops and is sustained through participation in life together. LinkUp should not manufacture friendship, reduce relationships to metrics, or treat people as networking assets. It can make the opportunities for shared experiences, repeated interaction, and meaningful encounters more visible. The product can help people discover who is already part of their social world, who they could reach through their existing relationships, which communities and activities they share with others, and where opportunities for continued interaction might exist.
+
+Core principle. Relationships should be captured as a byproduct of people interacting, not as a burden of manually maintaining a social database. LinkUp should help people use existing relationships to reach others while making opportunities for recurring encounters more visible.
+
+Do not add this screen in Sections 1–9.
 
 ## Demo beat
 

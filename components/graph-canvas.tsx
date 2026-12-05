@@ -5,8 +5,8 @@ import Link from "next/link";
 import { textButton } from "@/components/ui";
 import type { LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
 
-const MIN_ZOOM = 0.75;
-const MAX_ZOOM = 1.7;
+const MIN_ZOOM = 0.45;
+const MAX_ZOOM = 3.2;
 
 export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
   const frameRef = useRef<HTMLDivElement>(null);
@@ -22,9 +22,14 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
   const movedRef = useRef(false);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [zoom, setZoom] = useState(1);
+  const zoomRef = useRef(zoom);
+  zoomRef.current = zoom;
+  const pointersRef = useRef(new Map<number, { x: number; y: number }>());
+  const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bubble, setBubble] = useState<{ left: number; top: number } | null>(null);
+  const [pixelsPerUnit, setPixelsPerUnit] = useState(1);
 
   const selected = scene.nodes.find((node) => node.id === selectedId) ?? null;
 
@@ -76,7 +81,7 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
     if (!frame || !dot) return;
     const frameBox = frame.getBoundingClientRect();
     const dotBox = dot.getBoundingClientRect();
-    const width = 272;
+    const width = Math.min(272, frameBox.width - 16);
     const height = 250;
     let left = dotBox.right - frameBox.left + 14;
     let top = dotBox.top - frameBox.top - 12;
@@ -87,7 +92,37 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
     setBubble({ left, top });
   }, [selected, pan, zoom, scene]);
 
+  useLayoutEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const apply = () => {
+      const svg = frame.querySelector("svg");
+      const box = frame.getBoundingClientRect();
+      const viewBox = svg?.viewBox.baseVal;
+      if (!svg || !viewBox?.width || !viewBox.height || box.height < 1) return;
+      const landscape = box.height < 520 && box.width / box.height > viewBox.width / viewBox.height;
+      svg.setAttribute("preserveAspectRatio", landscape ? "none" : "xMidYMid meet");
+      const fit = Math.min(box.width / viewBox.width, box.height / viewBox.height);
+      setPixelsPerUnit(Math.max(0.05, fit * zoomRef.current));
+    };
+    apply();
+    const observer = new ResizeObserver(apply);
+    observer.observe(frame);
+    return () => observer.disconnect();
+  }, [scene.viewBox, zoom]);
+
+  function changeZoom(factor: number) {
+    setZoom((current) => clamp(current * factor, MIN_ZOOM, MAX_ZOOM));
+  }
+
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if ((event.target as Element).closest("[data-zoom]")) return;
+    pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointersRef.current.size >= 2) {
+      pinchRef.current = { distance: pointerDistance(pointersRef.current), zoom: zoomRef.current };
+      dragRef.current = null;
+      return;
+    }
     if ((event.target as Element).closest("[data-bubble]")) return;
     movedRef.current = false;
     const node = (event.target as Element).closest("[data-node]");
@@ -103,6 +138,15 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    if (pointersRef.current.has(event.pointerId)) {
+      pointersRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    }
+    const pinch = pinchRef.current;
+    if (pointersRef.current.size >= 2 && pinch && pinch.distance > 0) {
+      const ratio = pointerDistance(pointersRef.current) / pinch.distance;
+      setZoom(clamp(pinch.zoom * ratio, MIN_ZOOM, MAX_ZOOM));
+      return;
+    }
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     const dx = event.clientX - drag.x;
@@ -116,6 +160,8 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
   }
 
   function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    pointersRef.current.delete(event.pointerId);
+    if (pointersRef.current.size < 2) pinchRef.current = null;
     const drag = dragRef.current;
     if (!drag || drag.pointerId !== event.pointerId) return;
     dragRef.current = null;
@@ -155,11 +201,10 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
             x2={edge.x2}
             y2={edge.y2}
             stroke={edge.color}
-            strokeWidth={edge.kind === "solid" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2}
+            strokeWidth={screenUnits(edge.kind === "solid" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2, pixelsPerUnit)}
             strokeLinecap="round"
-            strokeDasharray={edge.kind === "dotted" ? "1.2 6" : undefined}
+            strokeDasharray={edge.kind === "dotted" ? dotPattern(pixelsPerUnit) : undefined}
             strokeOpacity={edge.opacity}
-            vectorEffect="non-scaling-stroke"
           />
         ))}
         {scene.nodes.map((node) => (
@@ -188,9 +233,7 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
                     : node.color
               }
               stroke={node.role === "viewer" ? "#2f6d66" : node.color}
-              strokeWidth={node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25}
-              strokeDasharray={node.role === "dotted" ? "2.2 2.2" : undefined}
-              vectorEffect="non-scaling-stroke"
+              strokeWidth={screenUnits(node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25, pixelsPerUnit)}
             />
             <text
               x={node.labelX}
@@ -209,7 +252,37 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
         ))}
       </svg>
       {selected && bubble ? <ProfileBubble node={selected} left={bubble.left} top={bubble.top} onClose={() => setSelectedId(null)} /> : null}
+      <div data-zoom className="absolute bottom-3 right-3 z-10 flex flex-col gap-2">
+        <ZoomButton label="Zoom in" onClick={() => changeZoom(1.2)}>
+          +
+        </ZoomButton>
+        <ZoomButton label="Zoom out" onClick={() => changeZoom(1 / 1.2)}>
+          −
+        </ZoomButton>
+      </div>
     </div>
+  );
+}
+
+function ZoomButton({
+  label,
+  onClick,
+  children,
+}: {
+  label: string;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={onClick}
+      className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/80 bg-white/45 text-xl leading-none text-ink shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl transition duration-200 hover:bg-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+    >
+      {children}
+    </button>
   );
 }
 
@@ -229,7 +302,7 @@ function ProfileBubble({
       data-bubble
       role="dialog"
       aria-label={`${node.name} profile`}
-      className="absolute z-20 w-[17rem] rounded-[24px] border border-white/80 bg-white/90 p-4 shadow-[0_18px_50px_rgba(90,70,120,0.16)] backdrop-blur-xl"
+      className="absolute z-20 w-[min(17rem,calc(100%-1rem))] rounded-[24px] border border-white/80 bg-white/90 p-4 shadow-[0_18px_50px_rgba(90,70,120,0.16)] backdrop-blur-xl"
       style={{ left, top }}
     >
       <div className="flex items-start justify-between gap-3">
@@ -325,8 +398,22 @@ function roleLabel(node: LaidOutNode): string {
   return "Confirmed";
 }
 
+function screenUnits(pixels: number, pixelsPerUnit: number): number {
+  return pixels / Math.max(pixelsPerUnit, 0.05);
+}
+
+function dotPattern(pixelsPerUnit: number): string {
+  return `${screenUnits(1.6, pixelsPerUnit)} ${screenUnits(3.2, pixelsPerUnit)}`;
+}
+
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
+}
+
+function pointerDistance(pointers: Map<number, { x: number; y: number }>): number {
+  const points = [...pointers.values()];
+  if (points.length < 2) return 0;
+  return Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
 }
 
 function cssEscape(value: string): string {

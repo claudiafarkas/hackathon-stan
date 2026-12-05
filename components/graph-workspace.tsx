@@ -26,7 +26,7 @@ export function GraphWorkspace({
       <div
         role="tablist"
         aria-label="Switch view"
-        className="flex w-fit rounded-full border border-line bg-white/80 p-1 shadow-[0_1px_2px_rgba(22,24,29,0.04)]"
+        className="flex w-fit rounded-full border border-white/80 bg-white/55 p-0.5 shadow-[0_8px_24px_rgba(90,70,120,0.08)] backdrop-blur-xl sm:p-1"
       >
         <ViewTab
           label="Graph"
@@ -39,7 +39,9 @@ export function GraphWorkspace({
           selected={view === "table"}
         />
       </div>
-      <h2 className="mt-2 text-3xl font-semibold tracking-tight">{title}</h2>
+      <h2 className="mt-2 hidden text-3xl font-semibold tracking-tight [@media(min-width:768px)_and_(min-height:640px)]:block">
+        {title}
+      </h2>
       {view === "graph" ? (
         <ConnectionGraph scene={scene} events={events} />
       ) : (
@@ -71,7 +73,7 @@ function ViewTab({
       href={href}
       role="tab"
       aria-selected={selected}
-      className={`rounded-full px-4 py-1.5 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
+      className={`rounded-full px-3 py-1 text-xs transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:px-4 sm:py-1.5 sm:text-sm ${
         selected ? "bg-ink text-white" : "text-muted hover:text-ink"
       }`}
     >

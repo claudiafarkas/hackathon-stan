@@ -3,12 +3,8 @@ import { AppHeader } from "@/components/app-header";
 import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
-import {
-  countConnectionStatuses,
-  getAcceptedEvents,
-  getSwitcherUsers,
-  getUser,
-} from "@/lib/db";
+import { getAcceptedEvents, getSwitcherUsers, getUser } from "@/lib/db";
+import { getPersonalGraph, graphTableRows } from "@/lib/graph";
 import { getPublicOrigin, profileUrl } from "@/lib/origin";
 import { profileQrDataUrl } from "@/lib/qr";
 import { getCurrentUser } from "@/lib/session";
@@ -55,13 +51,14 @@ export default async function UserProfilePage({
     );
   }
 
-  const [url, events, counts] = await Promise.all([
+  const [url, events, graph] = await Promise.all([
     getPublicOrigin().then((origin) => profileUrl(origin, user.id)),
     getAcceptedEvents(user.id),
-    countConnectionStatuses(user.id),
+    getPersonalGraph(user.id, user),
   ]);
-  const connectionCount = counts.confirmed;
-  const potentialCount = counts.pending;
+  const rows = graph ? graphTableRows(graph) : [];
+  const connectionCount = rows.filter((row) => row.kind === "confirmed").length;
+  const potentialCount = rows.filter((row) => row.kind === "potential").length;
   const qrDataUrl = await profileQrDataUrl(url);
 
   return (
@@ -75,6 +72,7 @@ export default async function UserProfilePage({
             events={events}
             connectionCount={connectionCount}
             potentialCount={potentialCount}
+            tableHref={currentUser?.id === user.id ? "/?view=table" : undefined}
             profileUrl={url}
             qrDataUrl={qrDataUrl}
             notice={

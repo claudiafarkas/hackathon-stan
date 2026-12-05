@@ -15,14 +15,14 @@ export function SessionSwitcher({
   const signedIn = people.some((person) => person.id === currentUserId);
 
   return (
-    <form action={signIn} className="flex flex-col gap-2 sm:items-end">
-      <span id="session-switcher-label" className="text-sm text-muted">
+    <form action={signIn} className="flex items-center">
+      <span id="session-switcher-label" className="sr-only">
         {signedIn ? "Signed in as" : "Sign in as"}
       </span>
       <div
         role="group"
         aria-labelledby="session-switcher-label"
-        className="flex rounded-full border border-line bg-white/80 p-1 shadow-[0_1px_2px_rgba(22,24,29,0.04)]"
+        className="flex rounded-full border border-line bg-white/80 p-0.5 shadow-[0_1px_2px_rgba(22,24,29,0.04)] sm:p-1"
       >
         {people.map((person) => {
           const selected = person.id === currentUserId;
@@ -33,11 +33,12 @@ export function SessionSwitcher({
               name="userId"
               value={person.id}
               aria-pressed={selected}
-              className={`rounded-full px-4 py-1.5 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
+              className={`rounded-full px-2.5 py-1 text-xs transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:px-4 sm:py-1.5 sm:text-sm ${
                 selected ? "bg-ink text-white" : "text-muted hover:text-ink"
               }`}
             >
-              {person.name}
+              <span className="sm:hidden">{person.name.split(" ")[0]}</span>
+              <span className="hidden sm:inline">{person.name}</span>
             </button>
           );
         })}

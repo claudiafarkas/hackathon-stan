@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AcceptedEvents } from "@/components/accepted-events";
+import { ProfileName } from "@/components/profile-name";
 import { primaryButton } from "@/components/ui";
 import type { AcceptedEvent, User } from "@/lib/db";
 
@@ -9,6 +10,7 @@ export function ProfileIdentity({
   events,
   connectionCount,
   potentialCount,
+  tableHref,
   profileUrl,
   qrDataUrl,
   lede,
@@ -21,6 +23,7 @@ export function ProfileIdentity({
   events: AcceptedEvent[];
   connectionCount: number;
   potentialCount: number;
+  tableHref?: string;
   profileUrl: string;
   qrDataUrl: string;
   lede?: string;
@@ -31,17 +34,28 @@ export function ProfileIdentity({
 }) {
   return (
     <div>
-      <h1 className="mt-2 text-3xl font-semibold tracking-tight">{user.name}</h1>
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <ProfileName name={user.name} />
+        <div data-profile-qr className="w-fit shrink-0 rounded-2xl border border-line bg-white p-1.5">
+          <img
+            src={qrDataUrl}
+            alt={`QR code for ${user.name}`}
+            width={72}
+            height={72}
+            className="h-[72px] w-[72px]"
+          />
+        </div>
+      </div>
       {user.industry || user.title ? (
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {user.industry ? <ProfileTag label="Industry" value={user.industry} /> : null}
+        <div className="mt-2 flex items-center justify-between gap-2">
+          {user.industry ? <ProfileTag label="Industry" value={user.industry} /> : <span />}
           {user.title ? <ProfileTag label="Title" value={user.title} /> : null}
-        </ul>
+        </div>
       ) : null}
       <p className="mt-3 text-sm text-muted">
-        {countLabel(connectionCount, "connection")}
+        <CountLink href={tableHref}>{countLabel(connectionCount, "connection")}</CountLink>
         <span aria-hidden> · </span>
-        {countLabel(potentialCount, "potential connection")}
+        <CountLink href={tableHref}>{countLabel(potentialCount, "potential connection")}</CountLink>
       </p>
       {requests}
       {lede ? <p className="mt-2 text-sm text-muted">{lede}</p> : null}
@@ -74,28 +88,17 @@ export function ProfileIdentity({
         </div>
       </dl>
 
-      <figure className="mt-6">
-        <div className="w-fit max-w-full rounded-3xl border border-line bg-white p-3">
-          <img
-            src={qrDataUrl}
-            alt={`QR code for ${user.name}`}
-            width={220}
-            height={220}
-            className="h-auto w-[220px] max-w-full"
-          />
-        </div>
-        <figcaption className="mt-2 break-all text-xs text-muted">
-          <a href={profileUrl} className="underline-offset-4 hover:text-ink hover:underline">
-            {profileUrl}
-          </a>
-        </figcaption>
-      </figure>
+      <p className="mt-3 break-all text-xs text-muted">
+        <a href={profileUrl} className="underline-offset-4 hover:text-ink hover:underline">
+          {profileUrl}
+        </a>
+      </p>
 
       {notice}
 
       <div className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-medium">Accepted events</h2>
+          <h2 className="text-sm font-medium">Accepted events</h2>
           {showAddEvent ? (
             <Link href="/events/new" className={primaryButton}>
               Add an event
@@ -108,12 +111,21 @@ export function ProfileIdentity({
   );
 }
 
+function CountLink({ href, children }: { href?: string; children: string }) {
+  if (!href) return <span>{children}</span>;
+  return (
+    <Link href={href} className="underline-offset-4 hover:text-ink hover:underline">
+      {children}
+    </Link>
+  );
+}
+
 function ProfileTag({ label, value }: { label: string; value: string }) {
   return (
-    <li className="inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/50 px-3 py-1 text-sm shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-md">
+    <span className="inline-flex max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-2xl border border-white/80 bg-white/50 px-2 py-1 text-[11px] leading-tight shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] backdrop-blur-md">
       <span className="text-muted">{label}</span>
       <span>{value}</span>
-    </li>
+    </span>
   );
 }
 

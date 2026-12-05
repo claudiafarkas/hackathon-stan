@@ -1,6 +1,6 @@
 # LinkUp
 
-Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Sections 7–9 are the Vercel and Supabase demo, Google sign-in, and the iPhone home-screen app.
+Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Sections 7–10 are the Vercel and Supabase demo, Google sign-in, the iPhone home-screen app, and the welcome screen.
 
 Each new chat should read that file and implement one section only.
 

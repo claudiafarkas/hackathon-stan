@@ -24,12 +24,12 @@ export function AcceptedEvents({
             key={event.id}
             className="flex flex-col items-start gap-3 rounded-2xl p-2 transition duration-200 hover:bg-white/70"
           >
-            <div className="flex min-w-0 flex-1 gap-4">
-              <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl border border-line bg-white">
-                <span className="text-[10px] font-medium uppercase tracking-wide text-lavender">
+            <div className="flex min-w-0 flex-1 gap-2.5">
+              <div className="flex h-9 w-9 shrink-0 flex-col items-center justify-center rounded-xl border border-line bg-white">
+                <span className="text-[8px] font-medium uppercase tracking-wide text-lavender">
                   {chip?.month ?? ""}
                 </span>
-                <span className="text-lg font-semibold leading-none">{chip?.day ?? ""}</span>
+                <span className="text-xs font-semibold leading-none">{chip?.day ?? ""}</span>
               </div>
               <div className="min-w-0">
                 <p className="flex items-center gap-2 font-medium">
