@@ -3,7 +3,13 @@ import { formatEventChip, formatEventSpan } from "@/lib/format";
 import type { AcceptedEvent } from "@/lib/db";
 import { secondaryButton } from "@/components/ui";
 
-export function AcceptedEvents({ events }: { events: AcceptedEvent[] }) {
+export function AcceptedEvents({
+  events,
+  canEdit = false,
+}: {
+  events: AcceptedEvent[];
+  canEdit?: boolean;
+}) {
   if (events.length === 0) {
     return <p className="mt-6 text-muted">No accepted events yet.</p>;
   }
@@ -34,12 +40,14 @@ export function AcceptedEvents({ events }: { events: AcceptedEvent[] }) {
                 ) : null}
               </div>
             </div>
-            <Link
-              href={`/events/${event.id}/edit`}
-              className={`${secondaryButton} shrink-0`}
-            >
-              Edit details
-            </Link>
+            {canEdit ? (
+              <Link
+                href={`/events/${event.id}/edit`}
+                className={`${secondaryButton} shrink-0`}
+              >
+                Edit details
+              </Link>
+            ) : null}
           </li>
         );
       })}

@@ -1,0 +1,67 @@
+import type { Metadata } from "next";
+import { AppHeader } from "@/components/app-header";
+import { ProfileIdentity } from "@/components/profile-identity";
+import { glassPanel } from "@/components/ui";
+import { getAcceptedEvents, getSwitcherUsers, getUser } from "@/lib/db";
+import { getPublicOrigin, profileUrl } from "@/lib/origin";
+import { profileQrDataUrl } from "@/lib/qr";
+import { getCurrentUser } from "@/lib/session";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}): Promise<Metadata> {
+  const { id } = await params;
+  const user = getUser(id);
+  return { title: user ? `${user.name} · LinkUp` : "LinkUp" };
+}
+
+export default async function UserProfilePage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const { id } = await params;
+  const currentUser = await getCurrentUser();
+  const people = getSwitcherUsers();
+  const user = getUser(id);
+  if (!user) {
+    return (
+      <div className="min-h-screen">
+        <AppHeader people={people} currentUserId={currentUser?.id ?? null} />
+        <main className="mx-auto w-full max-w-lg px-5 py-8 sm:px-8">
+          <section className={`${glassPanel} px-6 py-7 sm:px-7`}>
+            <p className="text-sm font-medium text-teal">Profile</p>
+            <h1 className="mt-2 text-3xl font-semibold tracking-tight">No profile here</h1>
+            <p className="mt-2 text-sm text-muted">This LinkUp profile doesn't exist.</p>
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  const url = profileUrl(await getPublicOrigin(), user.id);
+  const qrDataUrl = await profileQrDataUrl(url);
+
+  return (
+    <div className="min-h-screen">
+      <AppHeader people={people} currentUserId={currentUser?.id ?? null} />
+      <main className="mx-auto w-full max-w-lg px-5 py-8 sm:px-8">
+        <section className={`${glassPanel} px-6 py-7 sm:px-7`}>
+          <p className="text-sm font-medium text-teal">Profile</p>
+          <ProfileIdentity
+            user={user}
+            events={getAcceptedEvents(user.id)}
+            profileUrl={url}
+            qrDataUrl={qrDataUrl}
+            showConnectPlaceholder
+          />
+        </section>
+      </main>
+    </div>
+  );
+}

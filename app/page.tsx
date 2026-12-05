@@ -1,8 +1,9 @@
-import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
-import { AcceptedEvents } from "@/components/accepted-events";
-import { glassPanel, primaryButton } from "@/components/ui";
+import { ProfileIdentity } from "@/components/profile-identity";
+import { glassPanel } from "@/components/ui";
 import { getAcceptedEvents, getSwitcherUsers } from "@/lib/db";
+import { getPublicOrigin, profileUrl } from "@/lib/origin";
+import { profileQrDataUrl } from "@/lib/qr";
 import { getCurrentUser } from "@/lib/session";
 
 export const runtime = "nodejs";
@@ -13,6 +14,8 @@ export default async function HomePage() {
   const people = getSwitcherUsers();
   const name = currentUser?.name;
   const events = currentUser ? getAcceptedEvents(currentUser.id) : [];
+  const profileLink = currentUser ? profileUrl(await getPublicOrigin(), currentUser.id) : null;
+  const qrDataUrl = profileLink ? await profileQrDataUrl(profileLink) : null;
 
   return (
     <div className="flex h-dvh flex-col">
@@ -36,27 +39,29 @@ export default async function HomePage() {
           </div>
         </section>
         <aside
-          className={`${glassPanel} absolute right-4 bottom-4 z-10 flex max-h-[72%] w-[min(24rem,calc(100%-1.5rem))] flex-col overflow-y-auto px-6 py-7 sm:px-7 md:top-4 md:max-h-none md:w-[min(24rem,calc(100%-4.5rem))]`}
+          className={`${glassPanel} absolute right-4 bottom-4 z-10 flex max-h-[85%] w-[min(24rem,calc(100%-1.5rem))] flex-col overflow-y-auto px-6 py-7 sm:px-7 md:top-4 md:max-h-none md:w-[min(24rem,calc(100%-4.5rem))]`}
         >
           <p className="text-sm font-medium text-teal">Profile</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight">{name ? name : "Profile"}</h1>
-          <p className="mt-2 text-sm text-muted">
-            The people you already know, and a way to reach the people they know.
-          </p>
-          {currentUser ? (
-            <div className="mt-8">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-lg font-medium">Accepted events</h2>
-                <Link href="/events/new" className={primaryButton}>
-                  Add an event
-                </Link>
-              </div>
-              <AcceptedEvents events={events} />
-            </div>
+          {currentUser && profileLink && qrDataUrl ? (
+            <ProfileIdentity
+              user={currentUser}
+              events={events}
+              profileUrl={profileLink}
+              qrDataUrl={qrDataUrl}
+              lede="The people you already know, and a way to reach the people they know."
+              canEditEvents
+              showAddEvent
+            />
           ) : (
-            <div className="flex flex-1 items-center justify-center py-16">
-              <p className="max-w-xs text-center text-muted">Sign in to see this profile.</p>
-            </div>
+            <>
+              <h1 className="mt-2 text-3xl font-semibold tracking-tight">Profile</h1>
+              <p className="mt-2 text-sm text-muted">
+                The people you already know, and a way to reach the people they know.
+              </p>
+              <div className="flex flex-1 items-center justify-center py-16">
+                <p className="max-w-xs text-center text-muted">Sign in to see this profile.</p>
+              </div>
+            </>
           )}
         </aside>
       </main>
