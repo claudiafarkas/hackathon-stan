@@ -125,7 +125,7 @@ export function graphTableRows(graph: PersonalGraph): GraphTableRow[] {
   }
   for (const person of graph.pending) {
     if (seen.has(person.id)) continue;
-    rows.push(tableRow(person, "potential", person.created_at));
+    rows.push(tableRow(person, "pending", person.created_at));
     seen.add(person.id);
   }
   for (const solid of graph.solids) {
@@ -188,6 +188,7 @@ function tableRow(
 ): GraphTableRow {
   return {
     id: `${kind}:${link.id}`,
+    personId: link.id,
     personName: link.name,
     kind,
     eventId: link.event_id,

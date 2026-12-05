@@ -1,5 +1,5 @@
 import { GraphCanvas } from "@/components/graph-canvas";
-import { POTENTIAL_COLOR } from "@/lib/event-color";
+import { PENDING_COLOR, POTENTIAL_COLOR } from "@/lib/event-color";
 import type { GraphLegendEvent } from "@/lib/graph-types";
 import type { LaidOutGraph } from "@/lib/graph-layout";
 
@@ -12,12 +12,13 @@ export function ConnectionGraph({
 }) {
   const hasSolid = scene.nodes.some((node) => node.role === "solid");
   const hasDotted = scene.nodes.some((node) => node.role === "dotted");
+  const hasPending = scene.nodes.some((node) => node.role === "pending");
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
-        {hasSolid || hasDotted ? (
-          <GraphLegend events={events} showDotted={hasDotted} />
+        {hasSolid || hasDotted || hasPending ? (
+          <GraphLegend events={events} showDotted={hasDotted} showPending={hasPending} />
         ) : (
           <p className="text-sm text-muted">No confirmed connections yet.</p>
         )}
@@ -31,9 +32,11 @@ export function ConnectionGraph({
 function GraphLegend({
   events,
   showDotted,
+  showPending,
 }: {
   events: GraphLegendEvent[];
   showDotted: boolean;
+  showPending: boolean;
 }) {
   return (
     <ul className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
@@ -53,6 +56,22 @@ function GraphLegend({
           {event.name}
         </li>
       ))}
+      {showPending ? (
+        <li className="inline-flex items-center gap-2">
+          <svg width="28" height="10" aria-hidden="true" className="shrink-0">
+            <line
+              x1="1"
+              y1="5"
+              x2="27"
+              y2="5"
+              stroke={PENDING_COLOR}
+              strokeWidth="1.35"
+              strokeLinecap="round"
+            />
+          </svg>
+          Pending
+        </li>
+      ) : null}
       {showDotted ? (
         <li className="inline-flex items-center gap-2">
           <svg width="28" height="10" aria-hidden="true" className="shrink-0">

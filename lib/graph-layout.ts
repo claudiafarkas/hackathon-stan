@@ -1,3 +1,5 @@
+import { PENDING_COLOR } from "./event-color";
+
 export type LayoutLinkKind = "confirmed" | "pending" | "potential";
 
 export type LayoutPerson = {
@@ -26,7 +28,7 @@ const CAMERA = 3.5;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const BOUNDS_PAD = 28;
 
-export type GraphRole = "viewer" | "solid" | "dotted";
+export type GraphRole = "viewer" | "solid" | "dotted" | "pending";
 
 export type LaidOutNode = {
   id: string;
@@ -50,7 +52,7 @@ export type LaidOutNode = {
 export type LaidOutEdge = {
   fromId: string;
   toId: string;
-  kind: "solid" | "dotted";
+  kind: "solid" | "dotted" | "pending";
   color: string;
   x1: number;
   y1: number;
@@ -113,14 +115,20 @@ export function layoutPersonalGraph(graph: LayoutGraph): LaidOutGraph {
   });
 
   graph.pending.forEach((person, index) => {
-    let node = byId.get(person.id);
-    if (!node) {
-      const direction = solidDirection(index, graph.pending.length);
-      node = placeNode(person, "dotted", project(scale(direction, 1.62)), "");
-      nodes.push(node);
-      byId.set(node.id, node);
-    }
-    edges.push(link("dotted", viewer, node, person.color));
+    if (byId.has(person.id)) return;
+    const direction = solidDirection(
+      count + index,
+      Math.max(count + graph.pending.length, 1),
+    );
+    const node = placeNode(
+      { ...person, color: PENDING_COLOR },
+      "pending",
+      project(scale(direction, 1.05)),
+      "Waiting to confirm.",
+    );
+    nodes.push(node);
+    byId.set(node.id, node);
+    edges.push(link("pending", viewer, node, PENDING_COLOR));
   });
 
   const confirmedNames = graph.solids.map((solid) => solid.name);
@@ -282,13 +290,14 @@ function placeNode(
 }
 
 function link(
-  kind: "solid" | "dotted",
+  kind: "solid" | "dotted" | "pending",
   from: LaidOutNode,
   to: LaidOutNode,
   color: string,
 ): LaidOutEdge {
   const depth = (from.z + to.z) / 2;
-  const opacity = Math.min(1, Math.max(0.38, 0.55 + depth * 0.35));
+  const opacity =
+    kind === "pending" ? 0.9 : Math.min(1, Math.max(0.38, 0.55 + depth * 0.35));
   return {
     fromId: from.id,
     toId: to.id,

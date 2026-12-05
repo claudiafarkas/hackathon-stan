@@ -8,6 +8,7 @@ const PINNED: Record<string, string> = {
 const EXTRA = ["#2f6d66", "#c4844a", "#6b5ea8", "#3d7a8c", "#b25b4a"];
 
 export const POTENTIAL_COLOR = "#8a84b5";
+export const PENDING_COLOR = "#8d8278";
 
 export function eventColor(eventId: string | null | undefined): string {
   if (!eventId) return POTENTIAL_COLOR;

@@ -108,17 +108,20 @@ function GraphTable({ rows }: { rows: GraphTableRow[] }) {
           {rows.map((row) => (
             <tr key={row.id} className="border-t border-line/80">
               <td className="py-3 pr-4">
-                <span className="inline-flex items-center gap-2 font-medium">
+                <Link
+                  href={`/u/${row.personId}`}
+                  className="inline-flex items-center gap-2 font-medium underline-offset-4 hover:underline"
+                >
                   <span
                     aria-hidden
                     className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
                     style={{ backgroundColor: row.color }}
                   />
                   {row.personName}
-                </span>
+                </Link>
               </td>
               <td className="py-3 pr-4 text-muted">
-                {row.kind === "confirmed" ? "Confirmed" : "Potential"}
+                {row.kind === "confirmed" ? "Confirmed" : row.kind === "pending" ? "Pending" : "Potential"}
               </td>
               <td className="py-3 pr-4">
                 {row.eventName ? (

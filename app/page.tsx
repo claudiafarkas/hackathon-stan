@@ -1,4 +1,5 @@
 import { AppHeader } from "@/components/app-header";
+import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { GraphWorkspace } from "@/components/graph-workspace";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
@@ -7,6 +8,7 @@ import {
   countPendingConnections,
   getAcceptedEvents,
   getSwitcherUsers,
+  listConnectionsFor,
 } from "@/lib/db";
 import {
   getPersonalGraph,
@@ -34,6 +36,13 @@ export default async function HomePage({
   ]);
   const view = viewParam === "table" ? "table" : "graph";
   const name = currentUser?.name;
+  const connectMessage = connectionErrorMessage(connectError);
+  const incoming = currentUser
+    ? listConnectionsFor(currentUser.id).filter(
+        (connection) =>
+          connection.status === "pending" && connection.requested_by !== currentUser.id,
+      )
+    : [];
   const events = currentUser ? getAcceptedEvents(currentUser.id) : [];
   const connectionCount = currentUser ? countConfirmedConnections(currentUser.id) : 0;
   const potentialCount = currentUser ? countPendingConnections(currentUser.id) : 0;
@@ -60,6 +69,36 @@ export default async function HomePage({
               lede="The people you already know, and a way to reach the people they know."
               canEditEvents
               showAddEvent
+              requests={
+                incoming.length > 0 ? (
+                  <div className="mt-4 flex flex-col gap-3">
+                    {incoming.map((connection, index) => (
+                      <div
+                        key={connection.id}
+                        className="relative overflow-hidden rounded-[22px] border border-white/80 bg-white/35 px-4 py-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.85),0_10px_28px_rgba(120,100,160,0.08)] backdrop-blur-xl"
+                      >
+                        <div
+                          aria-hidden
+                          className="pointer-events-none absolute inset-0 bg-[radial-gradient(120%_90%_at_0%_0%,rgba(198,176,255,0.45),transparent_58%),radial-gradient(90%_80%_at_100%_100%,rgba(255,196,170,0.38),transparent_55%)]"
+                        />
+                        <div className="relative">
+                          <p className="text-sm font-medium">
+                            {connection.other_name} wants to connect.
+                          </p>
+                          <ProfileConnection
+                            viewerId={currentUser.id}
+                            subjectId={connection.other_user_id}
+                            subjectName={connection.other_name}
+                            returnTo="/"
+                            message={index === 0 ? connectMessage : undefined}
+                            attached
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : null
+              }
             />
           ) : (
             <>

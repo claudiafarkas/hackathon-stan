@@ -35,12 +35,14 @@ export function ProfileConnection({
   subjectName,
   returnTo,
   message,
+  attached = false,
 }: {
   viewerId: string | null;
   subjectId: string;
   subjectName: string;
   returnTo: string;
   message?: string;
+  attached?: boolean;
 }) {
   if (!viewerId) {
     return (
@@ -63,7 +65,7 @@ export function ProfileConnection({
       : [];
 
   return (
-    <section className="mt-6" aria-labelledby="pair-connection">
+    <section className={attached ? "mt-2" : "mt-6"} aria-labelledby="pair-connection">
       <h2 id="pair-connection" className="text-lg font-medium">
         Connection
       </h2>

@@ -1,7 +1,8 @@
 export type GraphTableRow = {
   id: string;
+  personId: string;
   personName: string;
-  kind: "confirmed" | "potential";
+  kind: "confirmed" | "pending" | "potential";
   eventId: string | null;
   eventName: string | null;
   at: string | null;

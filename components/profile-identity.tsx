@@ -14,6 +14,7 @@ export function ProfileIdentity({
   lede,
   canEditEvents = false,
   showAddEvent = false,
+  requests,
   notice,
 }: {
   user: User;
@@ -25,6 +26,7 @@ export function ProfileIdentity({
   lede?: string;
   canEditEvents?: boolean;
   showAddEvent?: boolean;
+  requests?: ReactNode;
   notice?: ReactNode;
 }) {
   return (
@@ -35,6 +37,7 @@ export function ProfileIdentity({
         <span aria-hidden> · </span>
         {countLabel(potentialCount, "potential connection")}
       </p>
+      {requests}
       {lede ? <p className="mt-2 text-sm text-muted">{lede}</p> : null}
 
       <dl className="mt-5 flex flex-col gap-3">

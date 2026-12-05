@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import Link from "next/link";
+import { textButton } from "@/components/ui";
 import type { LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
 
 const MIN_ZOOM = 0.75;
@@ -153,7 +155,7 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
             x2={edge.x2}
             y2={edge.y2}
             stroke={edge.color}
-            strokeWidth={edge.kind === "solid" ? 1.35 : 1.2}
+            strokeWidth={edge.kind === "solid" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2}
             strokeLinecap="round"
             strokeDasharray={edge.kind === "dotted" ? "1.2 6" : undefined}
             strokeOpacity={edge.opacity}
@@ -178,9 +180,15 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
               cx={node.x}
               cy={node.y}
               r={node.radius}
-              fill={node.role === "viewer" ? "#16181d" : node.role === "dotted" ? "#ffffff" : node.color}
+              fill={
+                node.role === "viewer"
+                  ? "#16181d"
+                  : node.role === "dotted" || node.role === "pending"
+                    ? "#ffffff"
+                    : node.color
+              }
               stroke={node.role === "viewer" ? "#2f6d66" : node.color}
-              strokeWidth={node.role === "viewer" ? 2 : 1.25}
+              strokeWidth={node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25}
               strokeDasharray={node.role === "dotted" ? "2.2 2.2" : undefined}
               vectorEffect="non-scaling-stroke"
             />
@@ -268,6 +276,9 @@ function ProfileBubble({
         </div>
       </dl>
       <p className="mt-3 text-sm leading-5 text-muted">{node.summary}</p>
+      <Link href={`/u/${node.id}`} className={`${textButton} mt-4 inline-block`}>
+        View profile
+      </Link>
     </div>
   );
 }
@@ -294,7 +305,7 @@ function nodeAria(node: LaidOutNode): string {
 
 function roleLabel(node: LaidOutNode): string {
   if (node.role === "viewer" || node.linkKind === "you") return "You";
-  if (node.linkKind === "pending") return "Potential";
+  if (node.role === "pending" || node.linkKind === "pending") return "Pending";
   if (node.role === "dotted") return "Most recently connected";
   return "Confirmed";
 }
