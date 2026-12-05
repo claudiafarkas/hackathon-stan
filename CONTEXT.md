@@ -21,11 +21,11 @@ If something this section depends on is missing, stop and say so. Do not invent 
 ## Product rules
 
 - The QR code identifies the person. It stays the same when they accept events. It encodes only their profile URL: `{origin}/u/{userId}`.
-- Scanning opens that person's LinkUp profile: name, email, LinkedIn, and every event they have accepted. Declined events are hidden. Each new acceptance shows up on the next scan.
+- Scanning opens that person's LinkUp profile: name, email, a LinkedIn action labelled "View LinkedIn" when they have a URL, and their events grouped as Upcoming, Current, and Past. Declined events are hidden. The raw LinkedIn URL is not shown. Their own profile URL is a copy and share action, not a printed URL.
 - One scan does not create a connection. Both people confirm. Until then there is no solid line.
 - The graph belongs to the person, not to an event. Connections from event A are still there at event B. A new event is added to history. It does not replace the graph.
 - A solid line is a confirmed connection.
-- A dotted line is a potential. For each person Sarah is confirmed with, show up to five people that person most recently confirmed with, excluding Sarah and anyone Sarah is already confirmed with. Order by that confirmation time, newest first. The demo case is John's five.
+- A dotted line is a potential. For each person Sarah is confirmed with, show up to five people that person has marked public, most recently confirmed first, excluding Sarah and anyone Sarah is already confirmed with. The demo case is John's five, who are seeded public. A brand-new confirmation is private on both sides until that person moves it to their public network.
 - Clicking a person on the graph opens their profile. Looking does not connect them. After both confirm, that person is a solid line on Sarah's graph and leaves the dotted set.
 - Pending and declined requests are not graph lines.
 - Dotted people are computed. Do not store them as connections.
@@ -33,8 +33,8 @@ If something this section depends on is missing, stop and say so. Do not invent 
 - Accepting an event means Sarah chose to log it. It does not mean she met anyone there.
 - Do not import Luma guest lists. Other registrants are not connections.
 - Do not rank people, score them, or show popularity. Recency is the only order, and the label can say "most recently connected."
-- Do not read a Gmail inbox, and do not turn Luma emails into connections. Google sign-in in Section 8 uses the account's name and email only.
-- Do not add messaging, search, shortest-path lookup, contact import, or a recommendation feed.
+- Do not read a Gmail inbox, and do not turn Luma emails into connections. Google sign-in is written in Section 8 and is skipped. Do not build it.
+- Do not add messaging, search, shortest-path lookup to a named person, or contact import. Section 11 adds Common Ground as a page of explainable opportunities from real connections and events. It is not a ranked feed.
 - Do not invent an integration. If a Luma page cannot be parsed, show an error. The reliable demo input is the `.ics` file from the confirmation email.
 - Visual tone: personal, light, and quiet. Soft neutral background. Sparing blue, lavender, and teal. Rounded cards, subtle borders, generous space. No CRM dashboard, no gradients, no gamification.
 
@@ -45,7 +45,7 @@ Sections 1–6 use this stack. Do not swap it before Section 7.
 - Next.js (App Router) and TypeScript. Server code stays on the Node.js runtime.
 - SQLite file at `data/linkup.sqlite`, accessed only from server code, through `better-sqlite3` in `lib/db.ts`.
 - Tailwind for styling.
-- Demo session: an httpOnly cookie `linkup_user` holding a seeded user id. A switcher can sign in as Sarah or John.
+- Demo session: an httpOnly cookie `linkup_user` holding a seeded user id. The control is labelled "Demo view" and says which account you are using, for example "Viewing as Sarah Chen." It is not a way to open someone else's network.
 - QR links use `LINKUP_ORIGIN` when it is set, otherwise the request origin.
 
 Section 7 moves the app to the cloud. Vercel hosts Next.js. Supabase hosts Postgres. After that, local development uses the demo Supabase project too. The SQLite file is retired. Vercel does not keep `data/linkup.sqlite`.
@@ -55,13 +55,13 @@ Two Vercel projects share this repo. Each has its own Supabase project:
 | Link | Vercel project | Supabase project | Sign-in |
 | --- | --- | --- | --- |
 | Demo | `linkup-demo` | Demo project, reseedable | Switcher for Sarah and John |
-| Real | `linkup` | Real project, never reseeded | Google, through Supabase Auth, on the person's own account |
+| Real | `linkup` | Real project, never reseeded | Deferred with Section 8. Do not build it now. |
 
-Set `DEMO_MODE=true` only on the demo project. The real project hides the switcher. A reset of the demo project must not touch the real project. Preview deployments use the demo Supabase project.
+The live app is the demo project. Set `DEMO_MODE=true` there. A reset of the demo project must not touch a real project. Preview deployments use the demo Supabase project.
 
 Server queries use the Supabase Postgres transaction pooler (`DATABASE_URL`, port 6543) and stay in `lib/db.ts`. The browser never receives the database URL or the service role key. Tables match the data model in this file, in Postgres.
 
-Google sign-in is Section 8, through Supabase Auth on the real project only. The Google consent screen uses `openid email profile`. It does not request Gmail read access. Section 9 adds the iPhone home-screen app. Section 10 adds the welcome screen. None of these belong in Sections 1–6.
+Section 8, Google sign-in, is skipped. Section 9, the phone, is done because the app already works on mobile. The next sections are 10, the welcome screen, then 11, the profile, graph, and visibility pass. Do not build Section 8 or revisit Section 9 while doing those.
 
 ## Data model
 
@@ -143,6 +143,7 @@ Give every user a name, an email, and a LinkedIn URL. Sarah and John need recogn
 | `/` | Home. Graph on the left. Signed-in profile, QR, and event history on the right. On a narrow screen, profile first, then graph. |
 | `/u/[id]` | Profile opened by a QR code or a graph click. |
 | `/events/new` | Add an event from an `.ics` file or a Luma URL, then accept or decline. |
+| `/common-ground` | Explainable opportunities from the people and events already in the database. Section 11. |
 
 Keep shared database access in `lib/db.ts`. Keep graph derivation in `lib/graph.ts`. Keep `.ics` parsing in `lib/ics.ts`. Keep Luma page reading in `lib/luma.ts`.
 
@@ -220,9 +221,9 @@ Done when:
 - Clicking any node opens `/u/[id]` for that person. Sarah's connections do not change.
 - Switching events, or accepting `event_river_walk` as Sarah, does not remove Maya, Leo, or John.
 - Signing in as John shows his five as solid lines, because he is confirmed with them.
-- Layout is deterministic and stays still across refresh. Label dotted people so a judge can tell them from confirmed ones.
+- Layout anchors are deterministic and stay put across refresh. Label dotted people so a judge can tell them from confirmed ones.
 
-Do not add a physics simulation that rearranges the demo. Do not show pending requests as lines.
+Do not show pending requests as lines. Section 11 adds a gentle float around these anchors, graph filters, and private shading. Do not add that in Section 5.
 
 ### Section 6 — Demo script
 
@@ -254,7 +255,9 @@ Do not add Google sign-in here. Do not point this project at the real Supabase p
 
 ### Section 8 — Real link and Google sign-in
 
-Add the second Vercel project and the second Supabase project, where a person signs in with Google and keeps their own graph.
+Skipped. Do not implement this section. The demo link is the live app. Leave the notes below for a later pass.
+
+When it is picked up again: add the second Vercel project and the second Supabase project, where a person signs in with Google and keeps their own graph.
 
 Done when:
 
@@ -269,19 +272,9 @@ Done when:
 
 Do not request Gmail scopes. Do not read inbox mail. Do not copy the demo graph into a real account. Do not add Auth.js beside Supabase Auth.
 
-### Section 9 — iPhone home screen
+### Section 9 — Phone
 
-Make the real link installable on an iPhone without the App Store.
-
-Done when:
-
-- The real site has a web app manifest, an Apple touch icon, `apple-mobile-web-app-capable`, and a standalone display mode. From Safari, Share → Add to Home Screen creates a LinkUp icon that opens the real URL full screen.
-- The layout clears the iPhone safe areas. The profile, QR, graph, and event actions are usable in that standalone window.
-- Installed LinkUp signs in with Google through Supabase Auth and keeps that session. The QR still points at the real `LINKUP_ORIGIN`.
-- If the camera is unavailable inside the home-screen app, the paste-link path from Section 4 is on screen.
-- The manifest does not cache connection or event writes. A refresh shows the current graph.
-
-Do not submit an App Store build. Do not add a native wrapper.
+Done. The app already works on a phone browser: profile, QR, graph, events, and scan, with the paste-link path when the camera is unavailable. Do not add a home-screen install, a web manifest, or a native wrapper unless a later request asks for one.
 
 ### Section 10 — Welcome screen
 
@@ -293,7 +286,7 @@ Done when:
 - The demo script from Section 6 can open the app with the welcome already passed, so a rehearsal is not blocked by it. A link on the real and demo sites can open the welcome again.
 - The copy below is the source. Present it as a few short passes, in this order: the problem, propinquity, Aristotle, the core principle. Keep the wording. Do not turn it into tips, scores, or a feature tour.
 - On the Aristotle pass, show a small original black-and-white outline drawing of Aristotle. A short line beside him says: "Friendship grows by sharing a life, not by collecting people." Draw it as simple line art on a transparent or white ground. Do not use a color portrait, a photo, or a copied engraving.
-- The screen uses the same light, quiet visual tone as the rest of LinkUp. It stays readable on an iPhone, including the home-screen app from Section 9.
+- The screen uses the same light, quiet visual tone as the rest of LinkUp. It stays readable on a phone. Section 9 is already done.
 
 Source copy:
 
@@ -306,6 +299,28 @@ Aristotle. In Nicomachean Ethics, Books VIII and IX, Aristotle explores friendsh
 Core principle. Relationships should be captured as a byproduct of people interacting, not as a burden of manually maintaining a social database. LinkUp should help people use existing relationships to reach others while making opportunities for recurring encounters more visible.
 
 Do not add this screen in Sections 1–9.
+
+### Section 11 — Profile, graph, and visibility
+
+Adjust the profile and graph that Sections 3–5 already built. Keep Scan a profile prominent in the header.
+
+Done when:
+
+- The signed-in profile shows two compact stats, not a sentence: a connection count and a reachable count. After Sarah confirms John, hers read 3 connections and 5 reachable. Connections count people she has confirmed with, private and public. Reachable counts the dotted people on her unfiltered graph.
+- Her QR is slightly smaller than it is now and is labelled "My LinkUp QR." Someone else's QR is labelled with their name, for example "John Hale's LinkUp QR."
+- The profile URL is a copy action and a share action. The raw URL is not printed on the profile or the graph card.
+- LinkedIn, when present, is a link labelled "View LinkedIn." The full URL is not shown. When it is absent, the row is hidden.
+- Accepted events are split into Upcoming, Current, and Past. Upcoming means now is before `starts_at`. Current means now is from `starts_at` through `ends_at`, or after `starts_at` when `ends_at` is empty. Past means `ends_at` is set and now is after it. Studio Night and River Walk are both past on 5 Dec 2026. Do not move their dates to fill a column.
+- Viewing another person adds a Shared events section, separate from those three groups. It lists events you have both accepted. Studio Night is the shared event for Sarah and John.
+- Viewing another person also lists mutual connections: people both of you have confirmed with and both have marked public. Looking at that list does not create a connection.
+- A new confirmed connection is private on each person's side. On the owner's graph, a private line and node are shaded so they are visibly different from a public one. A control on that connection moves it to the public network, and another marks it a close friend. Close friend does not make someone public.
+- Other people see only the connections you have marked public. They do not see your private lines, those people on your profile, or those people as mutuals. Dotted potentials use the other person's public connections only. Seed Maya, Leo, and John's five as public on both sides, so the existing demo tree still appears. Sarah and John start private to each other when they confirm during the demo.
+- The graph can be filtered without changing the stored graph. Degree is 1st or 2nd, default 2nd. People is Everyone or Close friends, default Everyone. Scope is All or In this event, default All. In this event shows confirmed connections whose stored event is the one the viewer selects. Clearing the filters restores the same anchors.
+- Nodes float gently in three dimensions around those fixed anchors. A refresh does not rearrange who is connected to whom. If the viewer prefers reduced motion, the nodes stay still.
+- The header keeps Scan a profile as a primary action. A smaller nav item, Common Ground, opens `/common-ground`.
+- Common Ground lists two kinds of rows from the database, each with a plain reason. An event a confirmed connection has accepted and you have not, reasoned by that person's name. A reachable person, reasoned "via John" or whoever the link is. No scores, no popularity order, no invented events. An empty list says there is nothing to show yet.
+
+Do not add this pass in Sections 1–10.
 
 ## Demo beat
 

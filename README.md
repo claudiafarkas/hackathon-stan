@@ -1,6 +1,6 @@
 # LinkUp
 
-Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Sections 7–10 are the Vercel and Supabase demo, Google sign-in, the iPhone home-screen app, and the welcome screen.
+Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Section 8, Google sign-in, is skipped. Section 9, the phone, is done. Sections 10 and 11 are the welcome screen and the profile, graph, and visibility pass.
 
 Each new chat should read that file and implement one section only.
 
@@ -46,7 +46,7 @@ To run it again, `npm run reset`, then refresh both windows.
 
 ## Demo host
 
-The phone URL is the owner's Vercel project `hackathon-stan`: https://hackathon-stan.vercel.app. The database is the owner's Supabase project `hackathon-stan` (`gdepdixyxquvavdfruky`). Preview deployments use that same demo database. The real Supabase project is Section 8 and is not used here.
+The phone URL is the owner's Vercel project `hackathon-stan`: https://hackathon-stan.vercel.app. The database is the owner's Supabase project `hackathon-stan` (`gdepdixyxquvavdfruky`). Preview deployments use that same demo database. Section 8 is skipped, so this demo database is the one the app uses.
 
 Server environment on `hackathon-stan`:
 
