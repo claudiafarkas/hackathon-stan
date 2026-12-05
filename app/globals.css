@@ -46,11 +46,6 @@ body::before {
   font-family: "Times New Roman", Times, "Iowan Old Style", Palatino, serif;
 }
 
-.welcome-script {
-  font-family: var(--font-script), "Snell Roundhand", "Segoe Script", cursive;
-  font-weight: 400;
-}
-
 .banner-wash {
   background:
     linear-gradient(

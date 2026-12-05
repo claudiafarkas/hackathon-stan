@@ -79,7 +79,7 @@ function WelcomeScreen({
         <p className="font-sans text-lg font-semibold tracking-tight">LinkUp</p>
 
         <header className="mt-8 text-center sm:mt-10">
-          <h1 className="welcome-script text-5xl leading-none sm:text-6xl">Welcome</h1>
+          <h1 className="text-5xl italic leading-none sm:text-6xl">Welcome</h1>
           <p className="mx-auto mt-5 text-[1.85rem] leading-[1.15] sm:text-[2.35rem]">
             Good connections shouldn't end when the event does.
           </p>
@@ -120,7 +120,7 @@ function WelcomeScreen({
         </ol>
 
         <div className="mt-10 text-center">
-          <p className="welcome-script text-[1.7rem] leading-tight sm:text-[1.85rem]">
+          <p className="text-[1.45rem] italic leading-snug sm:text-[1.65rem]">
             Your network starts with
             <br />
             the people you already know.
