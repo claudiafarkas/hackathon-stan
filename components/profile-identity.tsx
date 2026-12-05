@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { AcceptedEvents } from "@/components/accepted-events";
 import { primaryButton } from "@/components/ui";
@@ -11,7 +12,7 @@ export function ProfileIdentity({
   lede,
   canEditEvents = false,
   showAddEvent = false,
-  showConnectPlaceholder = false,
+  notice,
 }: {
   user: User;
   events: AcceptedEvent[];
@@ -20,7 +21,7 @@ export function ProfileIdentity({
   lede?: string;
   canEditEvents?: boolean;
   showAddEvent?: boolean;
-  showConnectPlaceholder?: boolean;
+  notice?: ReactNode;
 }) {
   return (
     <div>
@@ -72,21 +73,7 @@ export function ProfileIdentity({
         </figcaption>
       </figure>
 
-      {showConnectPlaceholder ? (
-        <div className="mt-6">
-          <button
-            type="button"
-            disabled
-            aria-describedby="connect-waiting"
-            className={`${primaryButton} disabled:cursor-not-allowed disabled:opacity-50`}
-          >
-            Connect
-          </button>
-          <p id="connect-waiting" className="mt-2 text-sm text-muted">
-            Waiting on Section 4.
-          </p>
-        </div>
-      ) : null}
+      {notice}
 
       <div className="mt-8">
         <div className="flex flex-wrap items-center justify-between gap-3">

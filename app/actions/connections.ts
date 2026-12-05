@@ -1,0 +1,91 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import {
+  acceptConnection as acceptConnectionRow,
+  declineConnection as declineConnectionRow,
+  requestConnection as requestConnectionRow,
+} from "@/lib/db";
+import { isProfileUserId } from "@/lib/profile-link";
+import { getCurrentUser } from "@/lib/session";
+
+export async function requestConnection(formData: FormData) {
+  const otherId = String(formData.get("otherUserId") ?? "");
+  const returnTo = safeReturnTo(formData.get("returnTo"), profilePath(otherId));
+  const user = await getCurrentUser();
+  if (!user) redirect(withError(returnTo, "signin"));
+  if (!isProfileUserId(otherId)) redirect(withError(returnTo, "missing"));
+
+  let result: ReturnType<typeof requestConnectionRow>;
+  try {
+    result = requestConnectionRow(user.id, otherId);
+  } catch {
+    redirect(withError(returnTo, "save"));
+  }
+
+  if (result === "self") redirect(withError(returnTo, "self"));
+  if (result === "missing-user") redirect(withError(returnTo, "missing"));
+  finish(returnTo, otherId);
+}
+
+export async function acceptConnection(formData: FormData) {
+  const otherId = String(formData.get("otherUserId") ?? "");
+  const returnTo = safeReturnTo(formData.get("returnTo"), profilePath(otherId));
+  const user = await getCurrentUser();
+  if (!user) redirect(withError(returnTo, "signin"));
+  if (!isProfileUserId(otherId)) redirect(withError(returnTo, "missing"));
+
+  const chosen = String(formData.get("eventId") ?? "").trim();
+  const eventId = chosen ? chosen : null;
+
+  let result: ReturnType<typeof acceptConnectionRow>;
+  try {
+    result = acceptConnectionRow(user.id, otherId, eventId);
+  } catch {
+    redirect(withError(returnTo, "save"));
+  }
+
+  if (result !== "ok") redirect(withError(returnTo, result === "missing" ? "missing" : result));
+  finish(returnTo, otherId);
+}
+
+export async function declineConnection(formData: FormData) {
+  const otherId = String(formData.get("otherUserId") ?? "");
+  const returnTo = safeReturnTo(formData.get("returnTo"), profilePath(otherId));
+  const user = await getCurrentUser();
+  if (!user) redirect(withError(returnTo, "signin"));
+  if (!isProfileUserId(otherId)) redirect(withError(returnTo, "missing"));
+
+  let result: ReturnType<typeof declineConnectionRow>;
+  try {
+    result = declineConnectionRow(user.id, otherId);
+  } catch {
+    redirect(withError(returnTo, "save"));
+  }
+
+  if (result !== "ok") redirect(withError(returnTo, result === "missing" ? "missing" : result));
+  finish(returnTo, otherId);
+}
+
+function finish(returnTo: string, otherId: string) {
+  revalidatePath("/");
+  if (isProfileUserId(otherId)) revalidatePath(`/u/${otherId}`);
+  redirect(returnTo);
+}
+
+function profilePath(userId: string): string {
+  return isProfileUserId(userId) ? `/u/${userId}` : "/";
+}
+
+function safeReturnTo(value: FormDataEntryValue | null, fallback: string): string {
+  const raw = typeof value === "string" ? value : "";
+  if (raw === "/") return "/";
+  const match = /^\/u\/([a-z0-9_-]{1,80})$/.exec(raw);
+  if (match && isProfileUserId(match[1])) return raw;
+  return fallback;
+}
+
+function withError(path: string, code: string): string {
+  return `${path}?connectError=${encodeURIComponent(code)}`;
+}

@@ -1,11 +1,12 @@
 import "server-only";
 
-import { createHash } from "crypto";
+import { createHash, randomBytes } from "crypto";
 import fs from "fs";
 import path from "path";
 import Database from "better-sqlite3";
 import { canonicalLumaUrl, sameEventUrl } from "./luma-url";
 import type { ParsedEvent } from "./parsed-event";
+import { isProfileUserId } from "./profile-link";
 
 const DB_PATH = path.join(process.cwd(), "data", "linkup.sqlite");
 
@@ -170,6 +171,274 @@ export function logParticipation(
   });
 
   write();
+}
+
+export type ConnectionStatus = "pending" | "confirmed" | "declined";
+
+export type ConnectionRecord = {
+  id: string;
+  user_a_id: string;
+  user_b_id: string;
+  requested_by: string;
+  status: ConnectionStatus;
+  event_id: string | null;
+  created_at: string;
+  confirmed_at: string | null;
+  event_name: string | null;
+};
+
+export type ConnectionListItem = ConnectionRecord & {
+  other_user_id: string;
+  other_name: string;
+};
+
+export type RequestConnectionResult =
+  | "pending"
+  | "reopened"
+  | "already-pending"
+  | "already-confirmed"
+  | "self"
+  | "missing-user";
+
+export type RespondConnectionResult =
+  | "ok"
+  | "missing"
+  | "not-pending"
+  | "not-recipient"
+  | "need-event"
+  | "bad-event";
+
+export function getConnectionBetween(leftId: string, rightId: string): ConnectionRecord | null {
+  const pair = orderedPair(leftId, rightId);
+  if (!pair) return null;
+  const row = getDb()
+    .prepare(
+      `SELECT c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
+              c.created_at, c.confirmed_at, e.name AS event_name
+       FROM connections c
+       LEFT JOIN events e ON e.id = c.event_id
+       WHERE c.user_a_id = ? AND c.user_b_id = ?`,
+    )
+    .get(pair[0], pair[1]) as ConnectionRow | undefined;
+  return row ? toConnectionRecord(row) : null;
+}
+
+export function listConnectionsFor(userId: string): ConnectionListItem[] {
+  if (!isProfileUserId(userId)) return [];
+  const rows = getDb()
+    .prepare(
+      `SELECT c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
+              c.created_at, c.confirmed_at, e.name AS event_name,
+              CASE WHEN c.user_a_id = @user_id THEN c.user_b_id ELSE c.user_a_id END AS other_user_id,
+              u.name AS other_name
+       FROM connections c
+       JOIN users u
+         ON u.id = CASE WHEN c.user_a_id = @user_id THEN c.user_b_id ELSE c.user_a_id END
+       LEFT JOIN events e ON e.id = c.event_id
+       WHERE c.user_a_id = @user_id OR c.user_b_id = @user_id
+       ORDER BY
+         CASE
+           WHEN c.status = 'pending' AND c.requested_by != @user_id THEN 0
+           WHEN c.status = 'pending' THEN 1
+           WHEN c.status = 'declined' THEN 2
+           ELSE 3
+         END,
+         COALESCE(c.confirmed_at, c.created_at) DESC,
+         u.name ASC`,
+    )
+    .all({ user_id: userId }) as ConnectionListRow[];
+  return rows.map((row) => ({
+    ...toConnectionRecord(row),
+    other_user_id: row.other_user_id,
+    other_name: row.other_name,
+  }));
+}
+
+export function getSharedAcceptedEvents(userId: string, otherId: string): AcceptedEvent[] {
+  const pair = orderedPair(userId, otherId);
+  if (!pair) return [];
+  return sharedAcceptedEvents(getDb(), userId, otherId);
+}
+
+export function requestConnection(actorId: string, otherId: string): RequestConnectionResult {
+  if (actorId === otherId) return "self";
+  const pair = orderedPair(actorId, otherId);
+  if (!pair || !getUser(otherId)) return "missing-user";
+
+  const db = getDb();
+  return db.transaction(() => {
+    const before = readPair(db, pair[0], pair[1]);
+    db.prepare(
+      `INSERT INTO connections (
+         id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at
+       ) VALUES (
+         @id, @user_a_id, @user_b_id, @requested_by, 'pending', NULL, @created_at, NULL
+       )
+       ON CONFLICT(user_a_id, user_b_id) DO UPDATE SET
+         requested_by = excluded.requested_by,
+         status = 'pending',
+         event_id = NULL,
+         created_at = excluded.created_at,
+         confirmed_at = NULL
+       WHERE connections.status = 'declined'`,
+    ).run({
+      id: `conn_${randomBytes(8).toString("hex")}`,
+      user_a_id: pair[0],
+      user_b_id: pair[1],
+      requested_by: actorId,
+      created_at: new Date().toISOString(),
+    });
+    const after = readPair(db, pair[0], pair[1]);
+    if (!after) return "missing-user" as const;
+    if (!before) return "pending" as const;
+    if (before.status === "declined" && after.status === "pending") return "reopened" as const;
+    if (before.status === "confirmed") return "already-confirmed" as const;
+    return "already-pending" as const;
+  })();
+}
+
+export function acceptConnection(
+  actorId: string,
+  otherId: string,
+  chosenEventId: string | null,
+): RespondConnectionResult {
+  const pair = orderedPair(actorId, otherId);
+  if (!pair || !getUser(otherId)) return "missing";
+
+  const db = getDb();
+  return db.transaction(() => {
+    const row = readPair(db, pair[0], pair[1]);
+    if (!row) return "missing" as const;
+    if (row.status !== "pending") return "not-pending" as const;
+    if (row.requested_by === actorId) return "not-recipient" as const;
+    if (actorId !== row.user_a_id && actorId !== row.user_b_id) return "missing" as const;
+
+    const shared = sharedAcceptedEvents(db, actorId, otherId);
+    let eventId: string | null;
+    if (shared.length === 0) {
+      eventId = null;
+    } else if (shared.length === 1) {
+      eventId = shared[0].id;
+    } else if (!chosenEventId || !shared.some((event) => event.id === chosenEventId)) {
+      return chosenEventId ? ("bad-event" as const) : ("need-event" as const);
+    } else {
+      eventId = chosenEventId;
+    }
+
+    const updated = db
+      .prepare(
+        `UPDATE connections
+         SET status = 'confirmed', confirmed_at = @confirmed_at, event_id = @event_id
+         WHERE user_a_id = @user_a_id
+           AND user_b_id = @user_b_id
+           AND status = 'pending'
+           AND requested_by = @requested_by
+           AND requested_by != @actor_id`,
+      )
+      .run({
+        confirmed_at: new Date().toISOString(),
+        event_id: eventId,
+        user_a_id: pair[0],
+        user_b_id: pair[1],
+        requested_by: row.requested_by,
+        actor_id: actorId,
+      });
+    return updated.changes === 1 ? ("ok" as const) : ("not-pending" as const);
+  })();
+}
+
+export function declineConnection(actorId: string, otherId: string): RespondConnectionResult {
+  const pair = orderedPair(actorId, otherId);
+  if (!pair || !getUser(otherId)) return "missing";
+
+  const db = getDb();
+  return db.transaction(() => {
+    const row = readPair(db, pair[0], pair[1]);
+    if (!row) return "missing" as const;
+    if (row.status !== "pending") return "not-pending" as const;
+    if (row.requested_by === actorId) return "not-recipient" as const;
+
+    const updated = db
+      .prepare(
+        `UPDATE connections
+         SET status = 'declined', confirmed_at = NULL, event_id = NULL
+         WHERE user_a_id = ? AND user_b_id = ? AND status = 'pending' AND requested_by != ?`,
+      )
+      .run(pair[0], pair[1], actorId);
+    return updated.changes === 1 ? ("ok" as const) : ("not-pending" as const);
+  })();
+}
+
+type ConnectionRow = {
+  id: string;
+  user_a_id: string;
+  user_b_id: string;
+  requested_by: string;
+  status: string;
+  event_id: string | null;
+  created_at: string;
+  confirmed_at: string | null;
+  event_name: string | null;
+};
+
+type ConnectionListRow = ConnectionRow & {
+  other_user_id: string;
+  other_name: string;
+};
+
+function orderedPair(leftId: string, rightId: string): [string, string] | null {
+  if (!isProfileUserId(leftId) || !isProfileUserId(rightId) || leftId === rightId) return null;
+  return leftId < rightId ? [leftId, rightId] : [rightId, leftId];
+}
+
+function readPair(db: Database.Database, userAId: string, userBId: string): ConnectionRecord | null {
+  const row = db
+    .prepare(
+      `SELECT c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
+              c.created_at, c.confirmed_at, e.name AS event_name
+       FROM connections c
+       LEFT JOIN events e ON e.id = c.event_id
+       WHERE c.user_a_id = ? AND c.user_b_id = ?`,
+    )
+    .get(userAId, userBId) as ConnectionRow | undefined;
+  return row ? toConnectionRecord(row) : null;
+}
+
+function toConnectionRecord(row: ConnectionRow): ConnectionRecord {
+  if (row.status !== "pending" && row.status !== "confirmed" && row.status !== "declined") {
+    throw new Error(`Unexpected connection status: ${row.status}`);
+  }
+  return {
+    id: row.id,
+    user_a_id: row.user_a_id,
+    user_b_id: row.user_b_id,
+    requested_by: row.requested_by,
+    status: row.status,
+    event_id: row.event_id,
+    created_at: row.created_at,
+    confirmed_at: row.confirmed_at,
+    event_name: row.event_name,
+  };
+}
+
+function sharedAcceptedEvents(
+  db: Database.Database,
+  userId: string,
+  otherId: string,
+): AcceptedEvent[] {
+  return db
+    .prepare(
+      `SELECT e.id, e.name, e.starts_at, e.ends_at, e.location, e.luma_url
+       FROM participations mine
+       JOIN participations theirs
+         ON theirs.event_id = mine.event_id
+        AND theirs.user_id = ?
+        AND theirs.status = 'accepted'
+       JOIN events e ON e.id = mine.event_id
+       WHERE mine.user_id = ? AND mine.status = 'accepted'
+       ORDER BY e.starts_at DESC, e.name ASC`,
+    )
+    .all(otherId, userId) as AcceptedEvent[];
 }
 
 function migrate(db: Database.Database) {

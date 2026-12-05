@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AppHeader } from "@/components/app-header";
+import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
 import { getAcceptedEvents, getSwitcherUsers, getUser } from "@/lib/db";
@@ -22,11 +23,14 @@ export async function generateMetadata({
 
 export default async function UserProfilePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ connectError?: string }>;
 }) {
-  const { id } = await params;
+  const [{ id }, { connectError }] = await Promise.all([params, searchParams]);
   const currentUser = await getCurrentUser();
+  const connectMessage = connectionErrorMessage(connectError);
   const people = getSwitcherUsers();
   const user = getUser(id);
   if (!user) {
@@ -58,7 +62,15 @@ export default async function UserProfilePage({
             events={getAcceptedEvents(user.id)}
             profileUrl={url}
             qrDataUrl={qrDataUrl}
-            showConnectPlaceholder
+            notice={
+              <ProfileConnection
+                viewerId={currentUser?.id ?? null}
+                subjectId={user.id}
+                subjectName={user.name}
+                returnTo={`/u/${user.id}`}
+                message={connectMessage}
+              />
+            }
           />
         </section>
       </main>

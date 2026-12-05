@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ScanProfile } from "@/components/scan-profile";
 import { SessionSwitcher } from "@/components/session-switcher";
 
 type Person = {
@@ -34,7 +35,10 @@ export function AppHeader({
             Home
           </Link>
         </div>
-        <SessionSwitcher people={people} currentUserId={currentUserId} />
+        <div className="flex flex-wrap items-center gap-3">
+          {currentUserId ? <ScanProfile /> : null}
+          <SessionSwitcher people={people} currentUserId={currentUserId} />
+        </div>
       </div>
     </header>
   );

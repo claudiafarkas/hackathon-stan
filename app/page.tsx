@@ -1,4 +1,5 @@
 import { AppHeader } from "@/components/app-header";
+import { OwnConnections, connectionErrorMessage } from "@/components/connection-panel";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
 import { getAcceptedEvents, getSwitcherUsers } from "@/lib/db";
@@ -9,13 +10,21 @@ import { getCurrentUser } from "@/lib/session";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export default async function HomePage() {
-  const currentUser = await getCurrentUser();
-  const people = getSwitcherUsers();
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ connectError?: string }>;
+}) {
+  const [{ connectError }, currentUser, people] = await Promise.all([
+    searchParams,
+    getCurrentUser(),
+    Promise.resolve(getSwitcherUsers()),
+  ]);
   const name = currentUser?.name;
   const events = currentUser ? getAcceptedEvents(currentUser.id) : [];
   const profileLink = currentUser ? profileUrl(await getPublicOrigin(), currentUser.id) : null;
   const qrDataUrl = profileLink ? await profileQrDataUrl(profileLink) : null;
+  const connectMessage = connectionErrorMessage(connectError);
 
   return (
     <div className="flex h-dvh flex-col">
@@ -51,6 +60,9 @@ export default async function HomePage() {
               lede="The people you already know, and a way to reach the people they know."
               canEditEvents
               showAddEvent
+              notice={
+                <OwnConnections userId={currentUser.id} returnTo="/" message={connectMessage} />
+              }
             />
           ) : (
             <>
