@@ -1,4 +1,3 @@
-import Link from "next/link";
 import {
   acceptConnection,
   declineConnection,
@@ -8,11 +7,10 @@ import { primaryButton, secondaryButton } from "@/components/ui";
 import {
   getConnectionBetween,
   getSharedAcceptedEvents,
-  listConnectionsFor,
   type AcceptedEvent,
-  type ConnectionListItem,
   type ConnectionStatus,
 } from "@/lib/db";
+import { eventColor } from "@/lib/event-color";
 import { formatEventSpan } from "@/lib/format";
 
 const CONNECT_ERRORS: Record<string, string> = {
@@ -29,72 +27,6 @@ const CONNECT_ERRORS: Record<string, string> = {
 export function connectionErrorMessage(code: string | undefined): string | undefined {
   if (!code) return undefined;
   return CONNECT_ERRORS[code];
-}
-
-export function OwnConnections({
-  userId,
-  returnTo,
-  message,
-}: {
-  userId: string;
-  returnTo: string;
-  message?: string;
-}) {
-  const items = listConnectionsFor(userId).map((item) => ({
-    ...item,
-    sharedEvents: isIncoming(item, userId)
-      ? getSharedAcceptedEvents(userId, item.other_user_id)
-      : [],
-  }));
-
-  return (
-    <section className="mt-6" aria-labelledby="own-connections">
-      <h2 id="own-connections" className="text-lg font-medium">
-        Connections
-      </h2>
-      {message ? (
-        <p role="alert" className="mt-3 text-sm">
-          {message}
-        </p>
-      ) : null}
-      {items.length === 0 ? (
-        <p className="mt-3 text-sm text-muted">No connections yet.</p>
-      ) : (
-        <ul className="mt-3 flex flex-col gap-2">
-          {items.map((item) => {
-            const incoming = isIncoming(item, userId);
-            return (
-              <li
-                key={item.id}
-                className={`rounded-2xl border px-4 py-3 ${
-                  incoming ? "border-teal/25 bg-teal-soft" : "border-line bg-white/70"
-                }`}
-              >
-                <div className="flex items-baseline justify-between gap-3">
-                  <Link
-                    href={`/u/${item.other_user_id}`}
-                    className="font-medium underline-offset-4 hover:underline"
-                  >
-                    {item.other_name}
-                  </Link>
-                  <span className="shrink-0 text-sm text-muted">{statusLabel(item.status)}</span>
-                </div>
-                <ConnectionBody
-                  status={item.status}
-                  otherUserId={item.other_user_id}
-                  otherName={item.other_name}
-                  viewerRequested={item.requested_by === userId}
-                  eventName={item.event_name}
-                  sharedEvents={item.sharedEvents}
-                  returnTo={returnTo}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      )}
-    </section>
-  );
 }
 
 export function ProfileConnection({
@@ -117,7 +49,11 @@ export function ProfileConnection({
   }
 
   if (viewerId === subjectId) {
-    return <OwnConnections userId={viewerId} returnTo={returnTo} message={message} />;
+    return message ? (
+      <p role="alert" className="mt-6 text-sm">
+        {message}
+      </p>
+    ) : null;
   }
 
   const connection = getConnectionBetween(viewerId, subjectId);
@@ -144,6 +80,7 @@ export function ProfileConnection({
             otherUserId={subjectId}
             otherName={subjectName}
             viewerRequested={connection.requested_by === viewerId}
+            eventId={connection.event_id}
             eventName={connection.event_name}
             sharedEvents={sharedEvents}
             returnTo={returnTo}
@@ -161,6 +98,7 @@ function ConnectionBody({
   otherUserId,
   otherName,
   viewerRequested,
+  eventId,
   eventName,
   sharedEvents,
   returnTo,
@@ -169,6 +107,7 @@ function ConnectionBody({
   otherUserId: string;
   otherName: string;
   viewerRequested: boolean;
+  eventId: string | null;
   eventName: string | null;
   sharedEvents: AcceptedEvent[];
   returnTo: string;
@@ -188,7 +127,16 @@ function ConnectionBody({
   }
 
   if (status === "confirmed") {
-    return eventName ? <p className="mt-2 text-sm text-muted">{eventName}</p> : null;
+    return eventName ? (
+      <p className="mt-2 flex items-center gap-2 text-sm text-muted">
+        <span
+          aria-hidden
+          className="inline-block h-2 w-2 shrink-0 rounded-full"
+          style={{ backgroundColor: eventColor(eventId) }}
+        />
+        {eventName}
+      </p>
+    ) : null;
   }
 
   return <ConnectForm otherUserId={otherUserId} returnTo={returnTo} label="Connect again" />;
@@ -230,7 +178,14 @@ function PendingResponse({
                     className="mt-1"
                   />
                   <span>
-                    <span className="font-medium">{event.name}</span>
+                    <span className="inline-flex items-center gap-2 font-medium">
+                      <span
+                        aria-hidden
+                        className="inline-block h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: eventColor(event.id) }}
+                      />
+                      {event.name}
+                    </span>
                     <span className="block text-muted">
                       {formatEventSpan(event.starts_at, event.ends_at)}
                     </span>
@@ -275,10 +230,6 @@ function ConnectForm({
       </button>
     </form>
   );
-}
-
-function isIncoming(item: ConnectionListItem, userId: string): boolean {
-  return item.status === "pending" && item.requested_by !== userId;
 }
 
 function statusLabel(status: ConnectionStatus): string {

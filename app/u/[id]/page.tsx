@@ -3,7 +3,13 @@ import { AppHeader } from "@/components/app-header";
 import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
-import { getAcceptedEvents, getSwitcherUsers, getUser } from "@/lib/db";
+import {
+  countConfirmedConnections,
+  countPendingConnections,
+  getAcceptedEvents,
+  getSwitcherUsers,
+  getUser,
+} from "@/lib/db";
 import { getPublicOrigin, profileUrl } from "@/lib/origin";
 import { profileQrDataUrl } from "@/lib/qr";
 import { getCurrentUser } from "@/lib/session";
@@ -60,6 +66,8 @@ export default async function UserProfilePage({
           <ProfileIdentity
             user={user}
             events={getAcceptedEvents(user.id)}
+            connectionCount={countConfirmedConnections(user.id)}
+            potentialCount={countPendingConnections(user.id)}
             profileUrl={url}
             qrDataUrl={qrDataUrl}
             notice={

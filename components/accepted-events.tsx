@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { formatEventChip, formatEventSpan } from "@/lib/format";
+import { eventColor } from "@/lib/event-color";
 import type { AcceptedEvent } from "@/lib/db";
 import { secondaryButton } from "@/components/ui";
 
@@ -31,7 +32,14 @@ export function AcceptedEvents({
                 <span className="text-lg font-semibold leading-none">{chip?.day ?? ""}</span>
               </div>
               <div className="min-w-0">
-                <p className="font-medium">{event.name}</p>
+                <p className="flex items-center gap-2 font-medium">
+                  <span
+                    aria-hidden
+                    className="inline-block h-2.5 w-2.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: eventColor(event.id) }}
+                  />
+                  {event.name}
+                </p>
                 <p className="mt-1 text-sm text-muted">
                   {formatEventSpan(event.starts_at, event.ends_at)}
                 </p>

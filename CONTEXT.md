@@ -33,20 +33,35 @@ If something this section depends on is missing, stop and say so. Do not invent 
 - Accepting an event means Sarah chose to log it. It does not mean she met anyone there.
 - Do not import Luma guest lists. Other registrants are not connections.
 - Do not rank people, score them, or show popularity. Recency is the only order, and the label can say "most recently connected."
-- Do not add Gmail, messaging, search, shortest-path lookup, contact import, or a recommendation feed. Those are later.
+- Do not read a Gmail inbox, and do not turn Luma emails into connections. Google sign-in in Section 8 uses the account's name and email only.
+- Do not add messaging, search, shortest-path lookup, contact import, or a recommendation feed.
 - Do not invent an integration. If a Luma page cannot be parsed, show an error. The reliable demo input is the `.ics` file from the confirmation email.
 - Visual tone: personal, light, and quiet. Soft neutral background. Sparing blue, lavender, and teal. Rounded cards, subtle borders, generous space. No CRM dashboard, no gradients, no gamification.
 
 ## Stack
 
-These choices are already made. Do not swap them.
+Sections 1–6 use this stack. Do not swap it before Section 7.
 
-- Next.js (App Router) and TypeScript.
-- SQLite file at `data/linkup.sqlite`, accessed only from server code.
+- Next.js (App Router) and TypeScript. Server code stays on the Node.js runtime.
+- SQLite file at `data/linkup.sqlite`, accessed only from server code, through `better-sqlite3` in `lib/db.ts`.
 - Tailwind for styling.
-- Demo session: an httpOnly cookie `linkup_user` holding a seeded user id. A switcher can sign in as a seeded person. No passwords, no third-party auth.
-- Run as one Node server so the SQLite file persists. Do not deploy this as serverless with a local database file.
-- QR links must use the public origin the phones can reach, from `LINKUP_ORIGIN` when set, otherwise the request origin. Never hardcode `localhost` into a QR code when `LINKUP_ORIGIN` is set.
+- Demo session: an httpOnly cookie `linkup_user` holding a seeded user id. A switcher can sign in as Sarah or John.
+- QR links use `LINKUP_ORIGIN` when it is set, otherwise the request origin.
+
+Section 7 moves the app to the cloud. Vercel hosts Next.js. Supabase hosts Postgres. After that, local development uses the demo Supabase project too. The SQLite file is retired. Vercel does not keep `data/linkup.sqlite`.
+
+Two Vercel projects share this repo. Each has its own Supabase project:
+
+| Link | Vercel project | Supabase project | Sign-in |
+| --- | --- | --- | --- |
+| Demo | `linkup-demo` | Demo project, reseedable | Switcher for Sarah and John |
+| Real | `linkup` | Real project, never reseeded | Google, through Supabase Auth, on the person's own account |
+
+Set `DEMO_MODE=true` only on the demo project. The real project hides the switcher. A reset of the demo project must not touch the real project. Preview deployments use the demo Supabase project.
+
+Server queries use the Supabase Postgres transaction pooler (`DATABASE_URL`, port 6543) and stay in `lib/db.ts`. The browser never receives the database URL or the service role key. Tables match the data model in this file, in Postgres.
+
+Google sign-in is Section 8, through Supabase Auth on the real project only. The Google consent screen uses `openid email profile`. It does not request Gmail read access. Section 9 adds the iPhone home-screen app. Neither belongs in Sections 1–6.
 
 ## Data model
 
@@ -209,20 +224,64 @@ Done when:
 
 Do not add a physics simulation that rearranges the demo. Do not show pending requests as lines.
 
-### Section 6 — Live demo
+### Section 6 — Demo script
 
-Make the judging script reliable on a phone.
+Write the judging script and a local reset. The public phone URL is Section 7.
 
 Done when:
 
 - `README.md` contains the demo script: start as Sarah, show Maya and Leo, add or point at Studio Night, scan John on a second session, both confirm, Avery through Elena appear dotted off John, click one and show their profile, then show that the tree is unchanged after another event is accepted.
-- `LINKUP_ORIGIN` is documented. QR codes use it.
-- A second browser or phone can open a QR code from the demo machine.
-- Camera failure still has the paste-link path from Section 4.
 - Seed reset is one command, so a rehearsal can return to Sarah not knowing John.
-- No section is simulated. The `.ics` path and the confirm path use the real database.
+- The camera-failure path from Section 4 is still in that script.
+- The `.ics` path and the confirm path use the database.
 
-Do not add Gmail or a new product feature in this section.
+Do not deploy, add Google sign-in, or read a Gmail inbox in this section.
+
+### Section 7 — Vercel and Supabase demo
+
+Put the demo on the owner's Vercel account so a phone can open it over HTTPS. The database is the demo Supabase project. Localhost is not the judging URL, and the laptop is not the database.
+
+Done when:
+
+- The same tables exist in the demo Supabase Postgres project. `lib/db.ts` uses the `postgres` package against `DATABASE_URL` (Supabase transaction pooler, port 6543). Queries use `$1` parameters. `better-sqlite3` is gone.
+- `npm run dev` reads that demo `DATABASE_URL`. There is no `data/linkup.sqlite` runtime.
+- Seed runs from an explicit command. Opening the app does not reseed, and it does not wipe connections created during a rehearsal. The reset command refuses to run unless `DEMO_MODE=true`.
+- The demo Vercel project has `DEMO_MODE=true`, `DATABASE_URL`, and `LINKUP_ORIGIN` set to its `https://…vercel.app` URL. QR codes use that origin. The database URL is a server env var only.
+- A phone on cellular data can open Sarah's QR, the profile, and the camera scan on that URL. The paste-link path still works.
+- The README names the Vercel project, the Supabase project, and the env vars. Both belong to the owner.
+
+Do not add Google sign-in here. Do not point this project at the real Supabase project. Do not add a second database vendor.
+
+### Section 8 — Real link and Google sign-in
+
+Add the second Vercel project and the second Supabase project, where a person signs in with Google and keeps their own graph.
+
+Done when:
+
+- The real Vercel project deploys from the same repo, with `DEMO_MODE` unset, `DATABASE_URL` for the real Supabase project, and `LINKUP_ORIGIN` set to that project's HTTPS URL.
+- Google is enabled on the real Supabase project only. The app signs in with `@supabase/ssr` and `signInWithOAuth({ provider: 'google' })`. Google's authorized redirect URI is `https://<real-project-ref>.supabase.co/auth/v1/callback`. The real Vercel URL is on the Supabase auth redirect allow list, with an app callback at `/auth/callback`.
+- The Google consent screen requests `openid email profile` only.
+- The first sign-in creates a `users` row whose id is the Supabase auth user id, with the Google account's name and email. LinkedIn stays empty until they set it. Signing in again returns the same row and the same QR.
+- The real project reads the Supabase Auth session. It does not accept a raw `linkup_user` id. The service role key stays on the server.
+- The Sarah and John switcher is absent on the real project. Seed users exist only in the demo Supabase project.
+- The demo link still opens Sarah and John with the switcher.
+- The README lists both public URLs and both Supabase projects. Vercel env for the real project is `DATABASE_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, and `LINKUP_ORIGIN`. The demo project also has `DEMO_MODE=true`.
+
+Do not request Gmail scopes. Do not read inbox mail. Do not copy the demo graph into a real account. Do not add Auth.js beside Supabase Auth.
+
+### Section 9 — iPhone home screen
+
+Make the real link installable on an iPhone without the App Store.
+
+Done when:
+
+- The real site has a web app manifest, an Apple touch icon, `apple-mobile-web-app-capable`, and a standalone display mode. From Safari, Share → Add to Home Screen creates a LinkUp icon that opens the real URL full screen.
+- The layout clears the iPhone safe areas. The profile, QR, graph, and event actions are usable in that standalone window.
+- Installed LinkUp signs in with Google through Supabase Auth and keeps that session. The QR still points at the real `LINKUP_ORIGIN`.
+- If the camera is unavailable inside the home-screen app, the paste-link path from Section 4 is on screen.
+- The manifest does not cache connection or event writes. A refresh shows the current graph.
+
+Do not submit an App Store build. Do not add a native wrapper.
 
 ## Demo beat
 

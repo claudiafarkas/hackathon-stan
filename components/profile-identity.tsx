@@ -7,6 +7,8 @@ import type { AcceptedEvent, User } from "@/lib/db";
 export function ProfileIdentity({
   user,
   events,
+  connectionCount,
+  potentialCount,
   profileUrl,
   qrDataUrl,
   lede,
@@ -16,6 +18,8 @@ export function ProfileIdentity({
 }: {
   user: User;
   events: AcceptedEvent[];
+  connectionCount: number;
+  potentialCount: number;
   profileUrl: string;
   qrDataUrl: string;
   lede?: string;
@@ -26,6 +30,11 @@ export function ProfileIdentity({
   return (
     <div>
       <h1 className="mt-2 text-3xl font-semibold tracking-tight">{user.name}</h1>
+      <p className="mt-1 text-sm text-muted">
+        {countLabel(connectionCount, "connection")}
+        <span aria-hidden> · </span>
+        {countLabel(potentialCount, "potential connection")}
+      </p>
       {lede ? <p className="mt-2 text-sm text-muted">{lede}</p> : null}
 
       <dl className="mt-5 flex flex-col gap-3">
@@ -88,4 +97,8 @@ export function ProfileIdentity({
       </div>
     </div>
   );
+}
+
+function countLabel(count: number, noun: string): string {
+  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

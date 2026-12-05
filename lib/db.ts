@@ -23,7 +23,10 @@ export type User = {
 export const SWITCHER_IDS = ["user_sarah", "user_john"] as const;
 
 export function getDb(): Database.Database {
-  if (globalForDb.linkupDb) return globalForDb.linkupDb;
+  if (globalForDb.linkupDb) {
+    ensureSarahPotentials(globalForDb.linkupDb);
+    return globalForDb.linkupDb;
+  }
 
   fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
   const db = new Database(DB_PATH);
@@ -33,6 +36,7 @@ export function getDb(): Database.Database {
   migrate(db);
   seed(db);
   globalForDb.linkupDb = db;
+  ensureSarahPotentials(db);
   return db;
 }
 
@@ -221,6 +225,27 @@ export function getConnectionBetween(leftId: string, rightId: string): Connectio
     )
     .get(pair[0], pair[1]) as ConnectionRow | undefined;
   return row ? toConnectionRecord(row) : null;
+}
+
+export function countConfirmedConnections(userId: string): number {
+  return countConnections(userId, "confirmed");
+}
+
+export function countPendingConnections(userId: string): number {
+  return countConnections(userId, "pending");
+}
+
+function countConnections(userId: string, status: ConnectionStatus): number {
+  if (!isProfileUserId(userId)) return 0;
+  const row = getDb()
+    .prepare(
+      `SELECT COUNT(*) AS n
+       FROM connections
+       WHERE status = ?
+         AND (user_a_id = ? OR user_b_id = ?)`,
+    )
+    .get(status, userId, userId) as { n: number };
+  return row.n;
 }
 
 export function listConnectionsFor(userId: string): ConnectionListItem[] {
@@ -484,6 +509,42 @@ function migrate(db: Database.Database) {
 
     CREATE UNIQUE INDEX IF NOT EXISTS connections_pair ON connections (user_a_id, user_b_id);
   `);
+}
+
+const SARAH_POTENTIALS: Array<[string, string]> = [
+  ["user_avery", "2026-12-04T21:00:00.000Z"],
+  ["user_ben", "2026-12-04T20:00:00.000Z"],
+  ["user_camille", "2026-12-04T19:00:00.000Z"],
+  ["user_diego", "2026-12-04T18:00:00.000Z"],
+  ["user_elena", "2026-12-04T17:00:00.000Z"],
+];
+
+function ensureSarahPotentials(db: Database.Database) {
+  const insert = db.prepare(`
+    INSERT INTO connections (
+      id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at
+    )
+    SELECT @id, @user_a_id, @user_b_id, 'user_sarah', 'pending', NULL, @created_at, NULL
+    WHERE NOT EXISTS (
+      SELECT 1 FROM connections
+      WHERE user_a_id = @user_a_id AND user_b_id = @user_b_id
+    )
+  `);
+
+  const write = db.transaction(() => {
+    for (const [otherId, createdAt] of SARAH_POTENTIALS) {
+      const [userAId, userBId] =
+        otherId < "user_sarah" ? [otherId, "user_sarah"] : ["user_sarah", otherId];
+      insert.run({
+        id: `conn_sarah_${otherId.slice("user_".length)}_pending`,
+        user_a_id: userAId,
+        user_b_id: userBId,
+        created_at: createdAt,
+      });
+    }
+  });
+
+  write();
 }
 
 function seed(db: Database.Database) {
