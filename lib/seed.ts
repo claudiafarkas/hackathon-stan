@@ -1,107 +1,84 @@
-import type Database from "better-sqlite3";
+import { execute, queryOne, transaction, type Queryable } from "./db";
 
-export function migrate(db: Database.Database) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL,
-      linkedin_url TEXT,
-      industry TEXT,
-      title TEXT,
-      created_at TEXT NOT NULL
-    );
+const STATEMENTS = [
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    email TEXT NOT NULL,
+    linkedin_url TEXT,
+    industry TEXT,
+    title TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS events (
+    id TEXT PRIMARY KEY,
+    luma_url TEXT,
+    name TEXT NOT NULL,
+    starts_at TEXT NOT NULL,
+    ends_at TEXT,
+    location TEXT,
+    source TEXT NOT NULL CHECK (source IN ('ics', 'luma_url')),
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS participations (
+    user_id TEXT NOT NULL REFERENCES users(id),
+    event_id TEXT NOT NULL REFERENCES events(id),
+    status TEXT NOT NULL CHECK (status IN ('accepted', 'declined')),
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (user_id, event_id)
+  )`,
+  `CREATE TABLE IF NOT EXISTS connections (
+    id TEXT PRIMARY KEY,
+    user_a_id TEXT NOT NULL REFERENCES users(id),
+    user_b_id TEXT NOT NULL REFERENCES users(id),
+    requested_by TEXT NOT NULL REFERENCES users(id),
+    status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'declined')),
+    event_id TEXT REFERENCES events(id),
+    created_at TEXT NOT NULL,
+    confirmed_at TEXT,
+    CHECK (user_a_id < user_b_id)
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS connections_pair ON connections (user_a_id, user_b_id)`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS industry TEXT`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS title TEXT`,
+];
 
-    CREATE TABLE IF NOT EXISTS events (
-      id TEXT PRIMARY KEY,
-      luma_url TEXT,
-      name TEXT NOT NULL,
-      starts_at TEXT NOT NULL,
-      ends_at TEXT,
-      location TEXT,
-      source TEXT NOT NULL CHECK (source IN ('ics', 'luma_url')),
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS participations (
-      user_id TEXT NOT NULL REFERENCES users(id),
-      event_id TEXT NOT NULL REFERENCES events(id),
-      status TEXT NOT NULL CHECK (status IN ('accepted', 'declined')),
-      updated_at TEXT NOT NULL,
-      PRIMARY KEY (user_id, event_id)
-    );
-
-    CREATE TABLE IF NOT EXISTS connections (
-      id TEXT PRIMARY KEY,
-      user_a_id TEXT NOT NULL REFERENCES users(id),
-      user_b_id TEXT NOT NULL REFERENCES users(id),
-      requested_by TEXT NOT NULL REFERENCES users(id),
-      status TEXT NOT NULL CHECK (status IN ('pending', 'confirmed', 'declined')),
-      event_id TEXT REFERENCES events(id),
-      created_at TEXT NOT NULL,
-      confirmed_at TEXT,
-      CHECK (user_a_id < user_b_id)
-    );
-
-    CREATE UNIQUE INDEX IF NOT EXISTS connections_pair ON connections (user_a_id, user_b_id);
-  `);
-  ensureProfileFields(db);
+export async function migrate(): Promise<void> {
+  for (const statement of STATEMENTS) {
+    await execute(statement);
+  }
 }
 
-export function seed(db: Database.Database) {
-  const existing = db
-    .prepare("SELECT 1 AS ok FROM users WHERE id = ?")
-    .get("user_sarah");
-  if (existing) return;
-
-  const insertUsers = db.prepare(`
-    INSERT INTO users (id, name, email, linkedin_url, industry, title, created_at)
-    VALUES (@id, @name, @email, @linkedin_url, @industry, @title, @created_at)
-  `);
-  const insertEvent = db.prepare(`
-    INSERT INTO events (
-      id, luma_url, name, starts_at, ends_at, location, source, created_at
-    ) VALUES (
-      @id, @luma_url, @name, @starts_at, @ends_at, @location, @source, @created_at
-    )
-  `);
-  const insertParticipation = db.prepare(`
-    INSERT INTO participations (user_id, event_id, status, updated_at)
-    VALUES (@user_id, @event_id, @status, @updated_at)
-  `);
-  const insertConnection = db.prepare(`
-    INSERT INTO connections (
-      id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at
-    ) VALUES (
-      @id, @user_a_id, @user_b_id, @requested_by, @status, @event_id, @created_at, @confirmed_at
-    )
-  `);
-
-  const write = db.transaction(() => {
-    for (const user of USERS) insertUsers.run(user);
-    for (const event of EVENTS) insertEvent.run(event);
-    for (const participation of PARTICIPATIONS) {
-      insertParticipation.run(participation);
-    }
-    for (const connection of CONNECTIONS) insertConnection.run(connection);
-  });
-
-  write();
+/** Create tables and insert the demo people when they are missing. Does not wipe connections. */
+export async function seed(): Promise<"inserted" | "present"> {
+  await migrate();
+  const existing = await queryOne<{ ok: number }>(
+    `SELECT 1 AS ok FROM users WHERE id = $1`,
+    ["user_sarah"],
+  );
+  if (existing) {
+    await backfillProfileFields();
+    return "present";
+  }
+  await transaction((sql) => insertSeed(sql));
+  return "inserted";
 }
 
 /** Wipe rehearsal rows and write the demo seed again. Sarah is not connected to John. */
-export function resetToSeed(db: Database.Database) {
-  migrate(db);
-  const reset = db.transaction(() => {
-    db.exec(`
-      DELETE FROM connections;
-      DELETE FROM participations;
-      DELETE FROM events;
-      DELETE FROM users;
-    `);
-    seed(db);
+export async function resetToSeed(): Promise<void> {
+  if (process.env.DEMO_MODE !== "true") {
+    throw new Error(
+      "Refusing to reset: DEMO_MODE=true is required. This command only resets the demo Supabase project.",
+    );
+  }
+  await migrate();
+  await transaction(async (sql) => {
+    await execute(`DELETE FROM connections`, [], sql);
+    await execute(`DELETE FROM participations`, [], sql);
+    await execute(`DELETE FROM events`, [], sql);
+    await execute(`DELETE FROM users`, [], sql);
+    await insertSeed(sql);
   });
-  reset();
 }
 
 const CREATED_AT = "2026-09-01T15:00:00.000Z";
@@ -232,21 +209,78 @@ function person(id: string, name: string, slug: string, industry: string, title:
   };
 }
 
-export function ensureProfileFields(db: Database.Database) {
-  const columns = db.prepare(`PRAGMA table_info(users)`).all() as { name: string }[];
-  const names = new Set(columns.map((column) => column.name));
-  if (!names.has("industry")) db.exec(`ALTER TABLE users ADD COLUMN industry TEXT`);
-  if (!names.has("title")) db.exec(`ALTER TABLE users ADD COLUMN title TEXT`);
+async function backfillProfileFields(): Promise<void> {
+  for (const user of USERS) {
+    await execute(
+      `UPDATE users
+       SET industry = $2, title = $3
+       WHERE id = $1 AND industry IS NULL AND title IS NULL`,
+      [user.id, user.industry, user.title],
+    );
+  }
+}
 
-  const update = db.prepare(
-    `UPDATE users
-     SET industry = @industry, title = @title
-     WHERE id = @id AND industry IS NULL AND title IS NULL`,
-  );
-  const write = db.transaction(() => {
-    for (const user of USERS) update.run(user);
-  });
-  write();
+async function insertSeed(sql: Queryable): Promise<void> {
+  for (const user of USERS) {
+    await execute(
+      `INSERT INTO users (id, name, email, linkedin_url, industry, title, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        user.id,
+        user.name,
+        user.email,
+        user.linkedin_url,
+        user.industry,
+        user.title,
+        user.created_at,
+      ],
+      sql,
+    );
+  }
+  for (const event of EVENTS) {
+    await execute(
+      `INSERT INTO events (
+         id, luma_url, name, starts_at, ends_at, location, source, created_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        event.id,
+        event.luma_url,
+        event.name,
+        event.starts_at,
+        event.ends_at,
+        event.location,
+        event.source,
+        event.created_at,
+      ],
+      sql,
+    );
+  }
+  for (const row of PARTICIPATIONS) {
+    await execute(
+      `INSERT INTO participations (user_id, event_id, status, updated_at)
+       VALUES ($1, $2, $3, $4)`,
+      [row.user_id, row.event_id, row.status, row.updated_at],
+      sql,
+    );
+  }
+  for (const row of CONNECTIONS) {
+    await execute(
+      `INSERT INTO connections (
+         id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        row.id,
+        row.user_a_id,
+        row.user_b_id,
+        row.requested_by,
+        row.status,
+        row.event_id,
+        row.created_at,
+        row.confirmed_at,
+      ],
+      sql,
+    );
+  }
 }
 
 function participation(userId: string, eventId: string, updatedAt: string) {
@@ -271,9 +305,7 @@ function connection(input: {
     throw new Error(`Connection ${input.id} pairs a person with themselves`);
   }
   const [userAId, userBId] =
-    input.left < input.right
-      ? [input.left, input.right]
-      : [input.right, input.left];
+    input.left < input.right ? [input.left, input.right] : [input.right, input.left];
 
   return {
     id: input.id,

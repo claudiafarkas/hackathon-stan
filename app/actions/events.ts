@@ -61,7 +61,7 @@ export async function logImportedEvent(formData: FormData) {
 
   let saved = false;
   try {
-    logParticipation(user.id, draft, status);
+    await logParticipation(user.id, draft, status);
     saved = true;
   } catch {
     saved = false;
@@ -101,7 +101,7 @@ export async function updateSavedEvent(formData: FormData) {
     redirect(`${back}?error=url`);
   }
 
-  const result = updateParticipantEvent(user.id, eventId, {
+  const result = await updateParticipantEvent(user.id, eventId, {
     name,
     starts_at: startsAt,
     ends_at: endsAt,

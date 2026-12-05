@@ -32,21 +32,23 @@ export default async function HomePage({
   const [{ connectError, view: viewParam }, currentUser, people] = await Promise.all([
     searchParams,
     getCurrentUser(),
-    Promise.resolve(getSwitcherUsers()),
+    getSwitcherUsers(),
   ]);
   const view = viewParam === "table" ? "table" : "graph";
   const name = currentUser?.name;
   const connectMessage = connectionErrorMessage(connectError);
-  const incoming = currentUser
-    ? listConnectionsFor(currentUser.id).filter(
-        (connection) =>
-          connection.status === "pending" && connection.requested_by !== currentUser.id,
-      )
-    : [];
-  const events = currentUser ? getAcceptedEvents(currentUser.id) : [];
-  const connectionCount = currentUser ? countConfirmedConnections(currentUser.id) : 0;
-  const potentialCount = currentUser ? countPendingConnections(currentUser.id) : 0;
-  const graph = currentUser ? getPersonalGraph(currentUser.id) : null;
+  const [connections, events, connectionCount, potentialCount, graph] = currentUser
+    ? await Promise.all([
+        listConnectionsFor(currentUser.id),
+        getAcceptedEvents(currentUser.id),
+        countConfirmedConnections(currentUser.id),
+        countPendingConnections(currentUser.id),
+        getPersonalGraph(currentUser.id),
+      ])
+    : [[], [], 0, 0, null];
+  const incoming = connections.filter(
+    (connection) => connection.status === "pending" && connection.requested_by !== currentUser?.id,
+  );
   const profileLink = currentUser ? profileUrl(await getPublicOrigin(), currentUser.id) : null;
   const qrDataUrl = profileLink ? await profileQrDataUrl(profileLink) : null;
 

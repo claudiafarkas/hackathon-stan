@@ -35,7 +35,7 @@ export default async function NewEventPage({
   const [{ error }, currentUser, people, draft] = await Promise.all([
     searchParams,
     getCurrentUser(),
-    Promise.resolve(getSwitcherUsers()),
+    getSwitcherUsers(),
     readEventDraft(),
   ]);
   const message = error ? ERRORS[error] : undefined;

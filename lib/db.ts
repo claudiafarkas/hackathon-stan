@@ -1,17 +1,92 @@
 import "server-only";
 
 import { createHash, randomBytes } from "crypto";
-import fs from "fs";
-import path from "path";
-import Database from "better-sqlite3";
+import postgres from "postgres";
 import { canonicalLumaUrl, sameEventUrl } from "./luma-url";
 import type { ParsedEvent } from "./parsed-event";
 import { isProfileUserId } from "./profile-link";
-import { ensureProfileFields, migrate, seed } from "./seed";
 
-const DB_PATH = path.join(process.cwd(), "data", "linkup.sqlite");
+const globalForSql = globalThis as unknown as { linkupSql?: postgres.Sql };
 
-const globalForDb = globalThis as unknown as { linkupDb?: Database.Database };
+export type Queryable = {
+  unsafe(
+    query: string,
+    parameters?: readonly unknown[],
+  ): Promise<{ count: number } & readonly Record<string, unknown>[]>;
+};
+
+function databaseUrl(): string {
+  const raw = process.env.DATABASE_URL?.trim();
+  if (!raw) {
+    throw new Error(
+      "DATABASE_URL is not set. Use the demo Supabase transaction pooler URL on port 6543.",
+    );
+  }
+  const afterAt = raw.slice(raw.lastIndexOf("@") + 1);
+  const port = /:(\d+)/.exec(afterAt)?.[1];
+  if (port !== "6543") {
+    throw new Error(
+      "DATABASE_URL must be the Supabase transaction pooler URL on port 6543.",
+    );
+  }
+  return raw;
+}
+
+export function getSql(): postgres.Sql {
+  if (!globalForSql.linkupSql) {
+    globalForSql.linkupSql = postgres(databaseUrl(), {
+      prepare: false,
+      fetch_types: false,
+      ssl: "require",
+      max: process.env.VERCEL ? 1 : 10,
+      idle_timeout: 20,
+      connect_timeout: 15,
+    });
+  }
+  return globalForSql.linkupSql;
+}
+
+export async function closeDb(): Promise<void> {
+  if (!globalForSql.linkupSql) return;
+  const sql = globalForSql.linkupSql;
+  globalForSql.linkupSql = undefined;
+  await sql.end({ timeout: 5 });
+}
+
+function client(): Queryable {
+  return getSql() as unknown as Queryable;
+}
+
+export async function query<T>(
+  text: string,
+  params: readonly unknown[] = [],
+  sql: Queryable = client(),
+): Promise<T[]> {
+  const rows = await sql.unsafe(text, params);
+  return rows as unknown as T[];
+}
+
+export async function queryOne<T>(
+  text: string,
+  params: readonly unknown[] = [],
+  sql: Queryable = client(),
+): Promise<T | null> {
+  const rows = await query<T>(text, params, sql);
+  return rows[0] ?? null;
+}
+
+export async function execute(
+  text: string,
+  params: readonly unknown[] = [],
+  sql: Queryable = client(),
+): Promise<number> {
+  const result = await sql.unsafe(text, params);
+  return result.count;
+}
+
+export async function transaction<T>(fn: (sql: Queryable) => Promise<T>): Promise<T> {
+  return getSql().begin(async (tx) => fn(tx as unknown as Queryable)) as Promise<T>;
+}
 
 export type User = {
   id: string;
@@ -25,46 +100,21 @@ export type User = {
 
 export const SWITCHER_IDS = ["user_sarah", "user_john"] as const;
 
-export function getDb(): Database.Database {
-  if (globalForDb.linkupDb) {
-    ensureProfileFields(globalForDb.linkupDb);
-    return globalForDb.linkupDb;
-  }
+const USER_COLUMNS = `id, name, email, linkedin_url, industry, title, created_at`;
 
-  fs.mkdirSync(path.dirname(DB_PATH), { recursive: true });
-  const db = new Database(DB_PATH);
-  db.pragma("journal_mode = WAL");
-  db.pragma("foreign_keys = ON");
-  db.pragma("busy_timeout = 5000");
-  migrate(db);
-  seed(db);
-  globalForDb.linkupDb = db;
-  return db;
-}
-
-export function getUser(id: string): User | null {
-  const row = getDb()
-    .prepare(
-      `SELECT id, name, email, linkedin_url, industry, title, created_at
-       FROM users
-       WHERE id = ?`,
-    )
-    .get(id) as User | undefined;
-  return row ?? null;
-}
-
-export function getSwitcherUsers(): User[] {
-  const db = getDb();
-  const stmt = db.prepare(
-    `SELECT id, name, email, linkedin_url, industry, title, created_at
+export async function getUser(id: string): Promise<User | null> {
+  return queryOne<User>(
+    `SELECT ${USER_COLUMNS}
      FROM users
-     WHERE id = ?`,
+     WHERE id = $1`,
+    [id],
   );
-  return SWITCHER_IDS.map((id) => {
-    const user = stmt.get(id) as User | undefined;
-    if (!user) {
-      throw new Error(`LinkUp seed is missing ${id}`);
-    }
+}
+
+export async function getSwitcherUsers(): Promise<User[]> {
+  const users = await Promise.all(SWITCHER_IDS.map((id) => getUser(id)));
+  return users.map((user, index) => {
+    if (!user) throw new Error(`LinkUp seed is missing ${SWITCHER_IDS[index]}`);
     return user;
   });
 }
@@ -80,31 +130,33 @@ export type AcceptedEvent = {
 
 export type ParticipationStatus = "accepted" | "declined";
 
-export function getAcceptedEvents(userId: string): AcceptedEvent[] {
-  return getDb()
-    .prepare(
-      `SELECT e.id, e.name, e.starts_at, e.ends_at, e.location, e.luma_url
-       FROM participations p
-       JOIN events e ON e.id = p.event_id
-       WHERE p.user_id = ? AND p.status = 'accepted'
-       ORDER BY e.starts_at DESC, e.name ASC`,
-    )
-    .all(userId) as AcceptedEvent[];
+const EVENT_COLUMNS = `e.id, e.name, e.starts_at, e.ends_at, e.location, e.luma_url`;
+
+export async function getAcceptedEvents(userId: string): Promise<AcceptedEvent[]> {
+  return query<AcceptedEvent>(
+    `SELECT ${EVENT_COLUMNS}
+     FROM participations p
+     JOIN events e ON e.id = p.event_id
+     WHERE p.user_id = $1 AND p.status = 'accepted'
+     ORDER BY e.starts_at DESC, e.name ASC`,
+    [userId],
+  );
 }
 
-export function getParticipantEvent(userId: string, eventId: string): AcceptedEvent | null {
-  const row = getDb()
-    .prepare(
-      `SELECT e.id, e.name, e.starts_at, e.ends_at, e.location, e.luma_url
-       FROM events e
-       JOIN participations p ON p.event_id = e.id
-       WHERE e.id = ? AND p.user_id = ?`,
-    )
-    .get(eventId, userId) as AcceptedEvent | undefined;
-  return row ?? null;
+export async function getParticipantEvent(
+  userId: string,
+  eventId: string,
+): Promise<AcceptedEvent | null> {
+  return queryOne<AcceptedEvent>(
+    `SELECT ${EVENT_COLUMNS}
+     FROM events e
+     JOIN participations p ON p.event_id = e.id
+     WHERE e.id = $1 AND p.user_id = $2`,
+    [eventId, userId],
+  );
 }
 
-export function updateParticipantEvent(
+export async function updateParticipantEvent(
   userId: string,
   eventId: string,
   details: {
@@ -114,69 +166,70 @@ export function updateParticipantEvent(
     location: string | null;
     luma_url: string | null;
   },
-): "ok" | "missing" | "duplicate" {
-  const db = getDb();
-  const participant = db
-    .prepare(`SELECT 1 AS ok FROM participations WHERE user_id = ? AND event_id = ?`)
-    .get(userId, eventId);
-  if (!participant) return "missing";
+): Promise<"ok" | "missing" | "duplicate"> {
+  return transaction(async (sql) => {
+    const participant = await queryOne(
+      `SELECT 1 AS ok FROM participations WHERE user_id = $1 AND event_id = $2`,
+      [userId, eventId],
+      sql,
+    );
+    if (!participant) return "missing";
 
-  if (details.luma_url) {
-    const rows = db
-      .prepare(`SELECT id, luma_url FROM events WHERE id != ? AND luma_url IS NOT NULL`)
-      .all(eventId) as { id: string; luma_url: string }[];
-    const clash = rows.some((row) => sameEventUrl(row.luma_url, details.luma_url as string));
-    if (clash) return "duplicate";
-  }
+    if (details.luma_url) {
+      const rows = await query<{ id: string; luma_url: string }>(
+        `SELECT id, luma_url FROM events WHERE id != $1 AND luma_url IS NOT NULL`,
+        [eventId],
+        sql,
+      );
+      const clash = rows.some((row) => sameEventUrl(row.luma_url, details.luma_url as string));
+      if (clash) return "duplicate";
+    }
 
-  db.prepare(
-    `UPDATE events
-     SET name = @name, starts_at = @starts_at, ends_at = @ends_at, location = @location, luma_url = @luma_url
-     WHERE id = @id`,
-  ).run({
-    id: eventId,
-    name: details.name,
-    starts_at: details.starts_at,
-    ends_at: details.ends_at,
-    location: details.location,
-    luma_url: details.luma_url,
+    await execute(
+      `UPDATE events
+       SET name = $1, starts_at = $2, ends_at = $3, location = $4, luma_url = $5
+       WHERE id = $6`,
+      [
+        details.name,
+        details.starts_at,
+        details.ends_at,
+        details.location,
+        details.luma_url,
+        eventId,
+      ],
+      sql,
+    );
+    return "ok";
   });
-  return "ok";
 }
 
-export function logParticipation(
+export async function logParticipation(
   userId: string,
   event: ParsedEvent,
   status: ParticipationStatus,
-): void {
-  const db = getDb();
+): Promise<void> {
   const now = new Date().toISOString();
-
-  const write = db.transaction(() => {
-    const existing = findImportedEvent(db, event);
-    const eventId = existing ? existing.id : insertEvent(db, event, now);
+  await transaction(async (sql) => {
+    const existing = await findImportedEvent(sql, event);
+    const eventId = existing ? existing.id : await insertEvent(sql, event, now);
     if (existing && event.luma_url && !existing.luma_url) {
-      db.prepare(`UPDATE events SET luma_url = ? WHERE id = ? AND luma_url IS NULL`).run(
-        event.luma_url,
-        eventId,
+      await execute(
+        `UPDATE events SET luma_url = $1 WHERE id = $2 AND luma_url IS NULL`,
+        [event.luma_url, eventId],
+        sql,
       );
     }
 
-    db.prepare(
+    await execute(
       `INSERT INTO participations (user_id, event_id, status, updated_at)
-       VALUES (@user_id, @event_id, @status, @updated_at)
-       ON CONFLICT(user_id, event_id) DO UPDATE SET
-         status = excluded.status,
-         updated_at = excluded.updated_at`,
-    ).run({
-      user_id: userId,
-      event_id: eventId,
-      status,
-      updated_at: now,
-    });
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, event_id) DO UPDATE SET
+         status = EXCLUDED.status,
+         updated_at = EXCLUDED.updated_at`,
+      [userId, eventId, status, now],
+      sql,
+    );
   });
-
-  write();
 }
 
 export type ConnectionStatus = "pending" | "confirmed" | "declined";
@@ -214,66 +267,69 @@ export type RespondConnectionResult =
   | "need-event"
   | "bad-event";
 
-export function getConnectionBetween(leftId: string, rightId: string): ConnectionRecord | null {
+const CONNECTION_COLUMNS = `
+  c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
+  c.created_at, c.confirmed_at, e.name AS event_name
+`;
+
+export async function getConnectionBetween(
+  leftId: string,
+  rightId: string,
+): Promise<ConnectionRecord | null> {
   const pair = orderedPair(leftId, rightId);
   if (!pair) return null;
-  const row = getDb()
-    .prepare(
-      `SELECT c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
-              c.created_at, c.confirmed_at, e.name AS event_name
-       FROM connections c
-       LEFT JOIN events e ON e.id = c.event_id
-       WHERE c.user_a_id = ? AND c.user_b_id = ?`,
-    )
-    .get(pair[0], pair[1]) as ConnectionRow | undefined;
+  const row = await queryOne<ConnectionRow>(
+    `SELECT ${CONNECTION_COLUMNS}
+     FROM connections c
+     LEFT JOIN events e ON e.id = c.event_id
+     WHERE c.user_a_id = $1 AND c.user_b_id = $2`,
+    pair,
+  );
   return row ? toConnectionRecord(row) : null;
 }
 
-export function countConfirmedConnections(userId: string): number {
+export async function countConfirmedConnections(userId: string): Promise<number> {
   return countConnections(userId, "confirmed");
 }
 
-export function countPendingConnections(userId: string): number {
+export async function countPendingConnections(userId: string): Promise<number> {
   return countConnections(userId, "pending");
 }
 
-function countConnections(userId: string, status: ConnectionStatus): number {
+async function countConnections(userId: string, status: ConnectionStatus): Promise<number> {
   if (!isProfileUserId(userId)) return 0;
-  const row = getDb()
-    .prepare(
-      `SELECT COUNT(*) AS n
-       FROM connections
-       WHERE status = ?
-         AND (user_a_id = ? OR user_b_id = ?)`,
-    )
-    .get(status, userId, userId) as { n: number };
-  return row.n;
+  const row = await queryOne<{ n: number | string }>(
+    `SELECT COUNT(*)::int AS n
+     FROM connections
+     WHERE status = $1
+       AND (user_a_id = $2 OR user_b_id = $2)`,
+    [status, userId],
+  );
+  return Number(row?.n ?? 0);
 }
 
-export function listConnectionsFor(userId: string): ConnectionListItem[] {
+export async function listConnectionsFor(userId: string): Promise<ConnectionListItem[]> {
   if (!isProfileUserId(userId)) return [];
-  const rows = getDb()
-    .prepare(
-      `SELECT c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
-              c.created_at, c.confirmed_at, e.name AS event_name,
-              CASE WHEN c.user_a_id = @user_id THEN c.user_b_id ELSE c.user_a_id END AS other_user_id,
-              u.name AS other_name
-       FROM connections c
-       JOIN users u
-         ON u.id = CASE WHEN c.user_a_id = @user_id THEN c.user_b_id ELSE c.user_a_id END
-       LEFT JOIN events e ON e.id = c.event_id
-       WHERE c.user_a_id = @user_id OR c.user_b_id = @user_id
-       ORDER BY
-         CASE
-           WHEN c.status = 'pending' AND c.requested_by != @user_id THEN 0
-           WHEN c.status = 'pending' THEN 1
-           WHEN c.status = 'declined' THEN 2
-           ELSE 3
-         END,
-         COALESCE(c.confirmed_at, c.created_at) DESC,
-         u.name ASC`,
-    )
-    .all({ user_id: userId }) as ConnectionListRow[];
+  const rows = await query<ConnectionListRow>(
+    `SELECT ${CONNECTION_COLUMNS},
+            CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END AS other_user_id,
+            u.name AS other_name
+     FROM connections c
+     JOIN users u
+       ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
+     LEFT JOIN events e ON e.id = c.event_id
+     WHERE c.user_a_id = $1 OR c.user_b_id = $1
+     ORDER BY
+       CASE
+         WHEN c.status = 'pending' AND c.requested_by != $1 THEN 0
+         WHEN c.status = 'pending' THEN 1
+         WHEN c.status = 'declined' THEN 2
+         ELSE 3
+       END,
+       COALESCE(c.confirmed_at, c.created_at) DESC,
+       u.name ASC`,
+    [userId],
+  );
   return rows.map((row) => ({
     ...toConnectionRecord(row),
     other_user_id: row.other_user_id,
@@ -281,119 +337,120 @@ export function listConnectionsFor(userId: string): ConnectionListItem[] {
   }));
 }
 
-export function getSharedAcceptedEvents(userId: string, otherId: string): AcceptedEvent[] {
+export async function getSharedAcceptedEvents(
+  userId: string,
+  otherId: string,
+): Promise<AcceptedEvent[]> {
   const pair = orderedPair(userId, otherId);
   if (!pair) return [];
-  return sharedAcceptedEvents(getDb(), userId, otherId);
+  return sharedAcceptedEvents(client(), userId, otherId);
 }
 
-export function requestConnection(actorId: string, otherId: string): RequestConnectionResult {
+export async function requestConnection(
+  actorId: string,
+  otherId: string,
+): Promise<RequestConnectionResult> {
   if (actorId === otherId) return "self";
   const pair = orderedPair(actorId, otherId);
-  if (!pair || !getUser(otherId)) return "missing-user";
+  if (!pair || !(await getUser(otherId))) return "missing-user";
 
-  const db = getDb();
-  return db.transaction(() => {
-    const before = readPair(db, pair[0], pair[1]);
-    db.prepare(
+  return transaction(async (sql) => {
+    const before = await readPair(sql, pair[0], pair[1]);
+    await execute(
       `INSERT INTO connections (
          id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at
        ) VALUES (
-         @id, @user_a_id, @user_b_id, @requested_by, 'pending', NULL, @created_at, NULL
+         $1, $2, $3, $4, 'pending', NULL, $5, NULL
        )
-       ON CONFLICT(user_a_id, user_b_id) DO UPDATE SET
-         requested_by = excluded.requested_by,
+       ON CONFLICT (user_a_id, user_b_id) DO UPDATE SET
+         requested_by = EXCLUDED.requested_by,
          status = 'pending',
          event_id = NULL,
-         created_at = excluded.created_at,
+         created_at = EXCLUDED.created_at,
          confirmed_at = NULL
        WHERE connections.status = 'declined'`,
-    ).run({
-      id: `conn_${randomBytes(8).toString("hex")}`,
-      user_a_id: pair[0],
-      user_b_id: pair[1],
-      requested_by: actorId,
-      created_at: new Date().toISOString(),
-    });
-    const after = readPair(db, pair[0], pair[1]);
-    if (!after) return "missing-user" as const;
-    if (!before) return "pending" as const;
-    if (before.status === "declined" && after.status === "pending") return "reopened" as const;
-    if (before.status === "confirmed") return "already-confirmed" as const;
-    return "already-pending" as const;
-  })();
+      [
+        `conn_${randomBytes(8).toString("hex")}`,
+        pair[0],
+        pair[1],
+        actorId,
+        new Date().toISOString(),
+      ],
+      sql,
+    );
+    const after = await readPair(sql, pair[0], pair[1]);
+    if (!after) return "missing-user";
+    if (!before) return "pending";
+    if (before.status === "declined" && after.status === "pending") return "reopened";
+    if (before.status === "confirmed") return "already-confirmed";
+    return "already-pending";
+  });
 }
 
-export function acceptConnection(
+export async function acceptConnection(
   actorId: string,
   otherId: string,
   chosenEventId: string | null,
-): RespondConnectionResult {
+): Promise<RespondConnectionResult> {
   const pair = orderedPair(actorId, otherId);
-  if (!pair || !getUser(otherId)) return "missing";
+  if (!pair || !(await getUser(otherId))) return "missing";
 
-  const db = getDb();
-  return db.transaction(() => {
-    const row = readPair(db, pair[0], pair[1]);
-    if (!row) return "missing" as const;
-    if (row.status !== "pending") return "not-pending" as const;
-    if (row.requested_by === actorId) return "not-recipient" as const;
-    if (actorId !== row.user_a_id && actorId !== row.user_b_id) return "missing" as const;
+  return transaction(async (sql) => {
+    const row = await readPair(sql, pair[0], pair[1]);
+    if (!row) return "missing";
+    if (row.status !== "pending") return "not-pending";
+    if (row.requested_by === actorId) return "not-recipient";
+    if (actorId !== row.user_a_id && actorId !== row.user_b_id) return "missing";
 
-    const shared = sharedAcceptedEvents(db, actorId, otherId);
+    const shared = await sharedAcceptedEvents(sql, actorId, otherId);
     let eventId: string | null;
     if (shared.length === 0) {
       eventId = null;
     } else if (shared.length === 1) {
       eventId = shared[0].id;
     } else if (!chosenEventId || !shared.some((event) => event.id === chosenEventId)) {
-      return chosenEventId ? ("bad-event" as const) : ("need-event" as const);
+      return chosenEventId ? "bad-event" : "need-event";
     } else {
       eventId = chosenEventId;
     }
 
-    const updated = db
-      .prepare(
-        `UPDATE connections
-         SET status = 'confirmed', confirmed_at = @confirmed_at, event_id = @event_id
-         WHERE user_a_id = @user_a_id
-           AND user_b_id = @user_b_id
-           AND status = 'pending'
-           AND requested_by = @requested_by
-           AND requested_by != @actor_id`,
-      )
-      .run({
-        confirmed_at: new Date().toISOString(),
-        event_id: eventId,
-        user_a_id: pair[0],
-        user_b_id: pair[1],
-        requested_by: row.requested_by,
-        actor_id: actorId,
-      });
-    return updated.changes === 1 ? ("ok" as const) : ("not-pending" as const);
-  })();
+    const updated = await execute(
+      `UPDATE connections
+       SET status = 'confirmed', confirmed_at = $1, event_id = $2
+       WHERE user_a_id = $3
+         AND user_b_id = $4
+         AND status = 'pending'
+         AND requested_by = $5
+         AND requested_by != $6`,
+      [new Date().toISOString(), eventId, pair[0], pair[1], row.requested_by, actorId],
+      sql,
+    );
+    return updated === 1 ? "ok" : "not-pending";
+  });
 }
 
-export function declineConnection(actorId: string, otherId: string): RespondConnectionResult {
+export async function declineConnection(
+  actorId: string,
+  otherId: string,
+): Promise<RespondConnectionResult> {
   const pair = orderedPair(actorId, otherId);
-  if (!pair || !getUser(otherId)) return "missing";
+  if (!pair || !(await getUser(otherId))) return "missing";
 
-  const db = getDb();
-  return db.transaction(() => {
-    const row = readPair(db, pair[0], pair[1]);
-    if (!row) return "missing" as const;
-    if (row.status !== "pending") return "not-pending" as const;
-    if (row.requested_by === actorId) return "not-recipient" as const;
+  return transaction(async (sql) => {
+    const row = await readPair(sql, pair[0], pair[1]);
+    if (!row) return "missing";
+    if (row.status !== "pending") return "not-pending";
+    if (row.requested_by === actorId) return "not-recipient";
 
-    const updated = db
-      .prepare(
-        `UPDATE connections
-         SET status = 'declined', confirmed_at = NULL, event_id = NULL
-         WHERE user_a_id = ? AND user_b_id = ? AND status = 'pending' AND requested_by != ?`,
-      )
-      .run(pair[0], pair[1], actorId);
-    return updated.changes === 1 ? ("ok" as const) : ("not-pending" as const);
-  })();
+    const updated = await execute(
+      `UPDATE connections
+       SET status = 'declined', confirmed_at = NULL, event_id = NULL
+       WHERE user_a_id = $1 AND user_b_id = $2 AND status = 'pending' AND requested_by != $3`,
+      [pair[0], pair[1], actorId],
+      sql,
+    );
+    return updated === 1 ? "ok" : "not-pending";
+  });
 }
 
 type ConnectionRow = {
@@ -418,16 +475,19 @@ function orderedPair(leftId: string, rightId: string): [string, string] | null {
   return leftId < rightId ? [leftId, rightId] : [rightId, leftId];
 }
 
-function readPair(db: Database.Database, userAId: string, userBId: string): ConnectionRecord | null {
-  const row = db
-    .prepare(
-      `SELECT c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
-              c.created_at, c.confirmed_at, e.name AS event_name
-       FROM connections c
-       LEFT JOIN events e ON e.id = c.event_id
-       WHERE c.user_a_id = ? AND c.user_b_id = ?`,
-    )
-    .get(userAId, userBId) as ConnectionRow | undefined;
+async function readPair(
+  sql: Queryable,
+  userAId: string,
+  userBId: string,
+): Promise<ConnectionRecord | null> {
+  const row = await queryOne<ConnectionRow>(
+    `SELECT ${CONNECTION_COLUMNS}
+     FROM connections c
+     LEFT JOIN events e ON e.id = c.event_id
+     WHERE c.user_a_id = $1 AND c.user_b_id = $2`,
+    [userAId, userBId],
+    sql,
+  );
   return row ? toConnectionRecord(row) : null;
 }
 
@@ -448,24 +508,24 @@ function toConnectionRecord(row: ConnectionRow): ConnectionRecord {
   };
 }
 
-function sharedAcceptedEvents(
-  db: Database.Database,
+async function sharedAcceptedEvents(
+  sql: Queryable,
   userId: string,
   otherId: string,
-): AcceptedEvent[] {
-  return db
-    .prepare(
-      `SELECT e.id, e.name, e.starts_at, e.ends_at, e.location, e.luma_url
-       FROM participations mine
-       JOIN participations theirs
-         ON theirs.event_id = mine.event_id
-        AND theirs.user_id = ?
-        AND theirs.status = 'accepted'
-       JOIN events e ON e.id = mine.event_id
-       WHERE mine.user_id = ? AND mine.status = 'accepted'
-       ORDER BY e.starts_at DESC, e.name ASC`,
-    )
-    .all(otherId, userId) as AcceptedEvent[];
+): Promise<AcceptedEvent[]> {
+  return query<AcceptedEvent>(
+    `SELECT ${EVENT_COLUMNS}
+     FROM participations mine
+     JOIN participations theirs
+       ON theirs.event_id = mine.event_id
+      AND theirs.user_id = $1
+      AND theirs.status = 'accepted'
+     JOIN events e ON e.id = mine.event_id
+     WHERE mine.user_id = $2 AND mine.status = 'accepted'
+     ORDER BY e.starts_at DESC, e.name ASC`,
+    [otherId, userId],
+    sql,
+  );
 }
 
 type StoredEvent = {
@@ -473,53 +533,59 @@ type StoredEvent = {
   luma_url: string | null;
 };
 
-function findImportedEvent(db: Database.Database, event: ParsedEvent): StoredEvent | null {
+async function findImportedEvent(sql: Queryable, event: ParsedEvent): Promise<StoredEvent | null> {
   if (event.luma_url) {
-    const rows = db
-      .prepare(`SELECT id, luma_url FROM events WHERE luma_url IS NOT NULL`)
-      .all() as StoredEvent[];
+    const rows = await query<StoredEvent>(
+      `SELECT id, luma_url FROM events WHERE luma_url IS NOT NULL`,
+      [],
+      sql,
+    );
     const match = rows.find(
       (row) => row.luma_url !== null && sameEventUrl(row.luma_url, event.luma_url as string),
     );
     if (match) return match;
   }
 
-  const byDetails = db
-    .prepare(`SELECT id, luma_url FROM events WHERE name = ? AND starts_at = ?`)
-    .get(event.name, event.starts_at) as StoredEvent | undefined;
+  const byDetails = await queryOne<StoredEvent>(
+    `SELECT id, luma_url FROM events WHERE name = $1 AND starts_at = $2`,
+    [event.name, event.starts_at],
+    sql,
+  );
   if (!byDetails) return null;
   if (!event.luma_url || !byDetails.luma_url) return byDetails;
   return sameEventUrl(byDetails.luma_url, event.luma_url) ? byDetails : null;
 }
 
-function insertEvent(db: Database.Database, event: ParsedEvent, createdAt: string): string {
-  const eventId = newEventId(db, event);
-  db.prepare(
+async function insertEvent(sql: Queryable, event: ParsedEvent, createdAt: string): Promise<string> {
+  const eventId = await newEventId(sql, event);
+  await execute(
     `INSERT INTO events (
        id, luma_url, name, starts_at, ends_at, location, source, created_at
      ) VALUES (
-       @id, @luma_url, @name, @starts_at, @ends_at, @location, @source, @created_at
+       $1, $2, $3, $4, $5, $6, $7, $8
      )`,
-  ).run({
-    id: eventId,
-    luma_url: event.luma_url,
-    name: event.name,
-    starts_at: event.starts_at,
-    ends_at: event.ends_at,
-    location: event.location,
-    source: event.source,
-    created_at: createdAt,
-  });
+    [
+      eventId,
+      event.luma_url,
+      event.name,
+      event.starts_at,
+      event.ends_at,
+      event.location,
+      event.source,
+      createdAt,
+    ],
+    sql,
+  );
   return eventId;
 }
 
-function newEventId(db: Database.Database, event: ParsedEvent): string {
+async function newEventId(sql: Queryable, event: ParsedEvent): Promise<string> {
   const identity =
     (event.luma_url && (canonicalLumaUrl(event.luma_url) ?? event.luma_url)) ||
     `${event.name}\n${event.starts_at}`;
   const hash = createHash("sha256").update(identity).digest("hex").slice(0, 16);
   let eventId = `event_${hash}`;
-  const taken = db.prepare(`SELECT 1 AS ok FROM events WHERE id = ?`).get(eventId);
+  const taken = await queryOne(`SELECT 1 AS ok FROM events WHERE id = $1`, [eventId], sql);
   if (taken) {
     const extra = createHash("sha256").update(`${identity}\n${Date.now()}`).digest("hex").slice(0, 8);
     eventId = `${eventId}_${extra}`;

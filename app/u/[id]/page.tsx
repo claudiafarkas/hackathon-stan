@@ -23,7 +23,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const user = getUser(id);
+  const user = await getUser(id);
   return { title: user ? `${user.name} · LinkUp` : "LinkUp" };
 }
 
@@ -35,10 +35,12 @@ export default async function UserProfilePage({
   searchParams: Promise<{ connectError?: string }>;
 }) {
   const [{ id }, { connectError }] = await Promise.all([params, searchParams]);
-  const currentUser = await getCurrentUser();
+  const [currentUser, people, user] = await Promise.all([
+    getCurrentUser(),
+    getSwitcherUsers(),
+    getUser(id),
+  ]);
   const connectMessage = connectionErrorMessage(connectError);
-  const people = getSwitcherUsers();
-  const user = getUser(id);
   if (!user) {
     return (
       <div className="min-h-screen">
@@ -54,7 +56,12 @@ export default async function UserProfilePage({
     );
   }
 
-  const url = profileUrl(await getPublicOrigin(), user.id);
+  const [url, events, connectionCount, potentialCount] = await Promise.all([
+    getPublicOrigin().then((origin) => profileUrl(origin, user.id)),
+    getAcceptedEvents(user.id),
+    countConfirmedConnections(user.id),
+    countPendingConnections(user.id),
+  ]);
   const qrDataUrl = await profileQrDataUrl(url);
 
   return (
@@ -65,9 +72,9 @@ export default async function UserProfilePage({
           <p className="text-sm font-medium text-teal">Profile</p>
           <ProfileIdentity
             user={user}
-            events={getAcceptedEvents(user.id)}
-            connectionCount={countConfirmedConnections(user.id)}
-            potentialCount={countPendingConnections(user.id)}
+            events={events}
+            connectionCount={connectionCount}
+            potentialCount={potentialCount}
             profileUrl={url}
             qrDataUrl={qrDataUrl}
             notice={

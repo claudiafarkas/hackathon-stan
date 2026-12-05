@@ -17,9 +17,9 @@ export async function requestConnection(formData: FormData) {
   if (!user) redirect(withError(returnTo, "signin"));
   if (!isProfileUserId(otherId)) redirect(withError(returnTo, "missing"));
 
-  let result: ReturnType<typeof requestConnectionRow>;
+  let result: Awaited<ReturnType<typeof requestConnectionRow>>;
   try {
-    result = requestConnectionRow(user.id, otherId);
+    result = await requestConnectionRow(user.id, otherId);
   } catch {
     redirect(withError(returnTo, "save"));
   }
@@ -39,9 +39,9 @@ export async function acceptConnection(formData: FormData) {
   const chosen = String(formData.get("eventId") ?? "").trim();
   const eventId = chosen ? chosen : null;
 
-  let result: ReturnType<typeof acceptConnectionRow>;
+  let result: Awaited<ReturnType<typeof acceptConnectionRow>>;
   try {
-    result = acceptConnectionRow(user.id, otherId, eventId);
+    result = await acceptConnectionRow(user.id, otherId, eventId);
   } catch {
     redirect(withError(returnTo, "save"));
   }
@@ -57,9 +57,9 @@ export async function declineConnection(formData: FormData) {
   if (!user) redirect(withError(returnTo, "signin"));
   if (!isProfileUserId(otherId)) redirect(withError(returnTo, "missing"));
 
-  let result: ReturnType<typeof declineConnectionRow>;
+  let result: Awaited<ReturnType<typeof declineConnectionRow>>;
   try {
-    result = declineConnectionRow(user.id, otherId);
+    result = await declineConnectionRow(user.id, otherId);
   } catch {
     redirect(withError(returnTo, "save"));
   }

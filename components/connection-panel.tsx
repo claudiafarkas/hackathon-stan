@@ -29,7 +29,7 @@ export function connectionErrorMessage(code: string | undefined): string | undef
   return CONNECT_ERRORS[code];
 }
 
-export function ProfileConnection({
+export async function ProfileConnection({
   viewerId,
   subjectId,
   subjectName,
@@ -58,10 +58,10 @@ export function ProfileConnection({
     ) : null;
   }
 
-  const connection = getConnectionBetween(viewerId, subjectId);
+  const connection = await getConnectionBetween(viewerId, subjectId);
   const sharedEvents =
     connection && connection.status === "pending" && connection.requested_by !== viewerId
-      ? getSharedAcceptedEvents(viewerId, subjectId)
+      ? await getSharedAcceptedEvents(viewerId, subjectId)
       : [];
 
   return (

@@ -1,20 +1,22 @@
-import fs from "node:fs";
-import path from "node:path";
-import Database from "better-sqlite3";
+import { closeDb } from "../lib/db.ts";
 import { resetToSeed } from "../lib/seed.ts";
+import { loadLocalEnv } from "./load-env.ts";
 
-const dbPath = path.join(process.cwd(), "data", "linkup.sqlite");
-fs.mkdirSync(path.dirname(dbPath), { recursive: true });
+loadLocalEnv();
 
-const db = new Database(dbPath);
-db.pragma("journal_mode = WAL");
-db.pragma("foreign_keys = ON");
-db.pragma("busy_timeout = 5000");
-
-try {
-  resetToSeed(db);
-} finally {
-  db.close();
+if (process.env.DEMO_MODE !== "true") {
+  console.error(
+    "Refusing to reset: DEMO_MODE=true is required. This command only resets the demo Supabase project.",
+  );
+  process.exit(1);
 }
 
-console.log("Reset data/linkup.sqlite. Sarah is not connected to John.");
+try {
+  await resetToSeed();
+  console.log("Reset the demo Supabase project. Sarah is not connected to John.");
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+} finally {
+  await closeDb();
+}

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getDb, getUser } from "./db";
+import { getUser, query } from "./db";
 import { eventColor } from "./event-color";
 import type { LayoutGraph, LayoutPerson } from "./graph-layout";
 import type { GraphLegendEvent, GraphTableRow } from "./graph-types";
@@ -44,10 +44,10 @@ const SOLID_SQL = `
   SELECT ${LINK_COLUMNS}
   FROM connections c
   JOIN users u
-    ON u.id = CASE WHEN c.user_a_id = @viewer THEN c.user_b_id ELSE c.user_a_id END
+    ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
   LEFT JOIN events e ON e.id = c.event_id
   WHERE c.status = 'confirmed'
-    AND (c.user_a_id = @viewer OR c.user_b_id = @viewer)
+    AND (c.user_a_id = $1 OR c.user_b_id = $1)
   ORDER BY c.confirmed_at DESC, u.id ASC
 `;
 
@@ -55,10 +55,10 @@ const PENDING_SQL = `
   SELECT ${LINK_COLUMNS}
   FROM connections c
   JOIN users u
-    ON u.id = CASE WHEN c.user_a_id = @viewer THEN c.user_b_id ELSE c.user_a_id END
+    ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
   LEFT JOIN events e ON e.id = c.event_id
   WHERE c.status = 'pending'
-    AND (c.user_a_id = @viewer OR c.user_b_id = @viewer)
+    AND (c.user_a_id = $1 OR c.user_b_id = $1)
   ORDER BY c.created_at DESC, u.id ASC
   LIMIT 5
 `;
@@ -68,29 +68,29 @@ const DOTTED_SQL = `
   SELECT ${LINK_COLUMNS}
   FROM connections c
   JOIN users u
-    ON u.id = CASE WHEN c.user_a_id = @neighbor THEN c.user_b_id ELSE c.user_a_id END
+    ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
   LEFT JOIN events e ON e.id = c.event_id
   WHERE c.status = 'confirmed'
-    AND (c.user_a_id = @neighbor OR c.user_b_id = @neighbor)
-    AND u.id != @viewer
+    AND (c.user_a_id = $1 OR c.user_b_id = $1)
+    AND u.id != $2
     AND u.id NOT IN (
-      SELECT CASE WHEN c2.user_a_id = @viewer THEN c2.user_b_id ELSE c2.user_a_id END
+      SELECT CASE WHEN c2.user_a_id = $2 THEN c2.user_b_id ELSE c2.user_a_id END
       FROM connections c2
       WHERE c2.status = 'confirmed'
-        AND (c2.user_a_id = @viewer OR c2.user_b_id = @viewer)
+        AND (c2.user_a_id = $2 OR c2.user_b_id = $2)
     )
   ORDER BY c.confirmed_at DESC, u.id ASC
   LIMIT 5
 `;
 
-export function getPersonalGraph(viewerId: string): PersonalGraph | null {
-  const viewer = getUser(viewerId);
+export async function getPersonalGraph(viewerId: string): Promise<PersonalGraph | null> {
+  const viewer = await getUser(viewerId);
   if (!viewer) return null;
 
-  const db = getDb();
-  const solids = db.prepare(SOLID_SQL).all({ viewer: viewerId }) as GraphLink[];
-  const pending = db.prepare(PENDING_SQL).all({ viewer: viewerId }) as GraphLink[];
-  const dottedFor = db.prepare(DOTTED_SQL);
+  const [solids, pending] = await Promise.all([
+    query<GraphLink>(SOLID_SQL, [viewerId]),
+    query<GraphLink>(PENDING_SQL, [viewerId]),
+  ]);
 
   return {
     viewer: {
@@ -101,10 +101,12 @@ export function getPersonalGraph(viewerId: string): PersonalGraph | null {
       industry: viewer.industry,
       title: viewer.title,
     },
-    solids: solids.map((solid) => ({
-      ...solid,
-      dotted: dottedFor.all({ viewer: viewerId, neighbor: solid.id }) as GraphLink[],
-    })),
+    solids: await Promise.all(
+      solids.map(async (solid) => ({
+        ...solid,
+        dotted: await query<GraphLink>(DOTTED_SQL, [solid.id, viewerId]),
+      })),
+    ),
     pending,
   };
 }

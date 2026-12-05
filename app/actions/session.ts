@@ -9,7 +9,7 @@ const SWITCHABLE_IDS = new Set<string>(SWITCHER_IDS);
 
 export async function signIn(formData: FormData) {
   const userId = String(formData.get("userId") ?? "");
-  if (SWITCHABLE_IDS.has(userId) && getUser(userId)) {
+  if (SWITCHABLE_IDS.has(userId) && (await getUser(userId))) {
     const jar = await cookies();
     jar.set(SESSION_COOKIE, userId, {
       httpOnly: true,

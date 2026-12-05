@@ -28,9 +28,9 @@ export default async function EditEventPage({
     params,
     searchParams,
     getCurrentUser(),
-    Promise.resolve(getSwitcherUsers()),
+    getSwitcherUsers(),
   ]);
-  const event = currentUser ? getParticipantEvent(currentUser.id, id) : null;
+  const event = currentUser ? await getParticipantEvent(currentUser.id, id) : null;
   const message = error ? ERRORS[error] : undefined;
 
   return (
