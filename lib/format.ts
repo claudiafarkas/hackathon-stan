@@ -49,6 +49,30 @@ export function formatEventSpan(startsAt: string, endsAt: string | null): string
   return `${day} · ${startTime} – ${endTime}`;
 }
 
+export type EventWhen = "upcoming" | "current" | "past";
+
+export function eventWhen(
+  event: { starts_at: string; ends_at: string | null },
+  now = Date.now(),
+): EventWhen {
+  const start = Date.parse(event.starts_at);
+  if (Number.isNaN(start)) return "past";
+  if (now < start) return "upcoming";
+  if (!event.ends_at) return "current";
+  const end = Date.parse(event.ends_at);
+  if (Number.isNaN(end) || now <= end) return "current";
+  return "past";
+}
+
+export function groupAcceptedEvents<T extends { starts_at: string; ends_at: string | null }>(
+  events: T[],
+  now = Date.now(),
+): Record<EventWhen, T[]> {
+  const groups: Record<EventWhen, T[]> = { upcoming: [], current: [], past: [] };
+  for (const event of events) groups[eventWhen(event, now)].push(event);
+  return groups;
+}
+
 export function formatEventChip(iso: string): { month: string; day: string } | null {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return null;

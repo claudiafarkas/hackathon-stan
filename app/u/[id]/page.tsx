@@ -3,8 +3,14 @@ import { AppHeader } from "@/components/app-header";
 import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
-import { getAcceptedEvents, getSwitcherUsers, getUser } from "@/lib/db";
-import { getPersonalGraph, graphTableRows } from "@/lib/graph";
+import {
+  getAcceptedEvents,
+  getSharedAcceptedEvents,
+  getSwitcherUsers,
+  getUser,
+  listMutualConnections,
+} from "@/lib/db";
+import { getPersonalGraph, graphCounts } from "@/lib/graph";
 import { getPublicOrigin, profileUrl } from "@/lib/origin";
 import { profileQrDataUrl } from "@/lib/qr";
 import { getCurrentUser } from "@/lib/session";
@@ -51,14 +57,19 @@ export default async function UserProfilePage({
     );
   }
 
-  const [url, events, graph] = await Promise.all([
+  const viewerId = currentUser?.id ?? null;
+  const ownProfile = viewerId === user.id;
+  const [url, events, counts, sharedEvents, mutuals] = await Promise.all([
     getPublicOrigin().then((origin) => profileUrl(origin, user.id)),
     getAcceptedEvents(user.id),
-    getPersonalGraph(user.id, user),
+    ownProfile
+      ? getPersonalGraph(user.id, user).then((graph) =>
+          graph ? graphCounts(graph) : { connections: 0, reachable: 0 },
+        )
+      : Promise.resolve(null),
+    viewerId && !ownProfile ? getSharedAcceptedEvents(viewerId, user.id) : Promise.resolve(null),
+    viewerId && !ownProfile ? listMutualConnections(viewerId, user.id) : Promise.resolve(null),
   ]);
-  const rows = graph ? graphTableRows(graph) : [];
-  const connectionCount = rows.filter((row) => row.kind === "confirmed").length;
-  const potentialCount = rows.filter((row) => row.kind === "potential").length;
   const qrDataUrl = await profileQrDataUrl(url);
 
   return (
@@ -70,11 +81,14 @@ export default async function UserProfilePage({
           <ProfileIdentity
             user={user}
             events={events}
-            connectionCount={connectionCount}
-            potentialCount={potentialCount}
-            tableHref={currentUser?.id === user.id ? "/?view=table" : undefined}
+            connectionCount={counts?.connections ?? 0}
+            reachableCount={counts?.reachable ?? 0}
+            showStats={ownProfile}
+            qrLabel={ownProfile ? "My LinkUp QR" : `${user.name}'s LinkUp QR`}
             profileUrl={url}
             qrDataUrl={qrDataUrl}
+            sharedEvents={sharedEvents ?? undefined}
+            mutuals={mutuals ?? undefined}
             notice={
               <ProfileConnection
                 viewerId={currentUser?.id ?? null}

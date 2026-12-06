@@ -251,7 +251,35 @@ export type ConnectionRecord = {
   created_at: string;
   confirmed_at: string | null;
   event_name: string | null;
+  user_a_public: boolean;
+  user_b_public: boolean;
+  user_a_close: boolean;
+  user_b_close: boolean;
 };
+
+export type MutualConnection = {
+  id: string;
+  name: string;
+};
+
+export type ConnectionOpportunity = {
+  event_id: string;
+  event_name: string;
+  starts_at: string;
+  person_id: string;
+  person_name: string;
+};
+
+export function viewerSide(
+  connection: ConnectionRecord,
+  viewerId: string,
+): { isPublic: boolean; isClose: boolean } {
+  const isA = connection.user_a_id === viewerId;
+  return {
+    isPublic: isA ? connection.user_a_public : connection.user_b_public,
+    isClose: isA ? connection.user_a_close : connection.user_b_close,
+  };
+}
 
 export type ConnectionListItem = ConnectionRecord & {
   other_user_id: string;
@@ -276,7 +304,8 @@ export type RespondConnectionResult =
 
 const CONNECTION_COLUMNS = `
   c.id, c.user_a_id, c.user_b_id, c.requested_by, c.status, c.event_id,
-  c.created_at, c.confirmed_at, e.name AS event_name
+  c.created_at, c.confirmed_at, e.name AS event_name,
+  c.user_a_public, c.user_b_public, c.user_a_close, c.user_b_close
 `;
 
 export async function getConnectionBetween(
@@ -383,16 +412,22 @@ export async function requestConnection(
     const before = await readPair(sql, pair[0], pair[1]);
     await execute(
       `INSERT INTO connections (
-         id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at
+         id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at,
+         user_a_public, user_b_public, user_a_close, user_b_close
        ) VALUES (
-         $1, $2, $3, $4, 'pending', NULL, $5, NULL
+         $1, $2, $3, $4, 'pending', NULL, $5, NULL,
+         FALSE, FALSE, FALSE, FALSE
        )
        ON CONFLICT (user_a_id, user_b_id) DO UPDATE SET
          requested_by = EXCLUDED.requested_by,
          status = 'pending',
          event_id = NULL,
          created_at = EXCLUDED.created_at,
-         confirmed_at = NULL
+         confirmed_at = NULL,
+         user_a_public = FALSE,
+         user_b_public = FALSE,
+         user_a_close = FALSE,
+         user_b_close = FALSE
        WHERE connections.status = 'declined'`,
       [
         `conn_${randomBytes(8).toString("hex")}`,
@@ -469,7 +504,13 @@ export async function declineConnection(
 
     const updated = await execute(
       `UPDATE connections
-       SET status = 'declined', confirmed_at = NULL, event_id = NULL
+       SET status = 'declined',
+           confirmed_at = NULL,
+           event_id = NULL,
+           user_a_public = FALSE,
+           user_b_public = FALSE,
+           user_a_close = FALSE,
+           user_b_close = FALSE
        WHERE user_a_id = $1 AND user_b_id = $2 AND status = 'pending' AND requested_by != $3`,
       [pair[0], pair[1], actorId],
       sql,
@@ -488,6 +529,10 @@ type ConnectionRow = {
   created_at: string;
   confirmed_at: string | null;
   event_name: string | null;
+  user_a_public: boolean | string | null;
+  user_b_public: boolean | string | null;
+  user_a_close: boolean | string | null;
+  user_b_close: boolean | string | null;
 };
 
 type ConnectionListRow = ConnectionRow & {
@@ -530,7 +575,115 @@ function toConnectionRecord(row: ConnectionRow): ConnectionRecord {
     created_at: row.created_at,
     confirmed_at: row.confirmed_at,
     event_name: row.event_name,
+    user_a_public: asBool(row.user_a_public),
+    user_b_public: asBool(row.user_b_public),
+    user_a_close: asBool(row.user_a_close),
+    user_b_close: asBool(row.user_b_close),
   };
+}
+
+export async function listMutualConnections(
+  viewerId: string,
+  subjectId: string,
+): Promise<MutualConnection[]> {
+  const pair = orderedPair(viewerId, subjectId);
+  if (!pair) return [];
+  return query<MutualConnection>(
+    `WITH viewer_public AS (
+       SELECT
+         CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END AS person_id,
+         c.confirmed_at
+       FROM connections c
+       WHERE c.status = 'confirmed'
+         AND (
+           (c.user_a_id = $1 AND c.user_a_public)
+           OR (c.user_b_id = $1 AND c.user_b_public)
+         )
+     ),
+     subject_public AS (
+       SELECT
+         CASE WHEN c.user_a_id = $2 THEN c.user_b_id ELSE c.user_a_id END AS person_id
+       FROM connections c
+       WHERE c.status = 'confirmed'
+         AND (
+           (c.user_a_id = $2 AND c.user_a_public)
+           OR (c.user_b_id = $2 AND c.user_b_public)
+         )
+     )
+     SELECT u.id, u.name
+     FROM viewer_public v
+     JOIN subject_public s ON s.person_id = v.person_id
+     JOIN users u ON u.id = v.person_id
+     WHERE v.person_id <> $1 AND v.person_id <> $2
+     ORDER BY v.confirmed_at DESC, u.name ASC`,
+    [viewerId, subjectId],
+  );
+}
+
+export async function listConnectionOpportunities(
+  userId: string,
+): Promise<ConnectionOpportunity[]> {
+  if (!isProfileUserId(userId)) return [];
+  return query<ConnectionOpportunity>(
+    `SELECT
+       e.id AS event_id,
+       e.name AS event_name,
+       e.starts_at,
+       u.id AS person_id,
+       u.name AS person_name
+     FROM connections c
+     JOIN users u
+       ON u.id = CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END
+     JOIN participations p
+       ON p.user_id = u.id AND p.status = 'accepted'
+     JOIN events e ON e.id = p.event_id
+     WHERE c.status = 'confirmed'
+       AND (c.user_a_id = $1 OR c.user_b_id = $1)
+       AND NOT EXISTS (
+         SELECT 1
+         FROM participations mine
+         WHERE mine.user_id = $1
+           AND mine.event_id = e.id
+           AND mine.status = 'accepted'
+       )
+     ORDER BY c.confirmed_at DESC, e.starts_at DESC, u.name ASC`,
+    [userId],
+  );
+}
+
+export async function setViewerConnectionFlag(
+  actorId: string,
+  otherId: string,
+  flag: "public" | "close" | "unclose",
+): Promise<"ok" | "missing" | "not-confirmed"> {
+  const pair = orderedPair(actorId, otherId);
+  if (!pair) return "missing";
+  return transaction(async (sql) => {
+    const row = await readPair(sql, pair[0], pair[1]);
+    if (!row) return "missing";
+    if (row.status !== "confirmed") return "not-confirmed";
+    if (actorId !== row.user_a_id && actorId !== row.user_b_id) return "missing";
+    const actorIsA = actorId === row.user_a_id;
+    const column =
+      flag === "public"
+        ? actorIsA
+          ? "user_a_public"
+          : "user_b_public"
+        : actorIsA
+          ? "user_a_close"
+          : "user_b_close";
+    const value = flag === "unclose" ? false : true;
+    const updated = await execute(
+      `UPDATE connections SET ${column} = $1 WHERE id = $2 AND status = 'confirmed'`,
+      [value, row.id],
+      sql,
+    );
+    return updated === 1 ? "ok" : "not-confirmed";
+  });
+}
+
+function asBool(value: unknown): boolean {
+  return value === true || value === "t" || value === "true" || value === 1;
 }
 
 async function sharedAcceptedEvents(

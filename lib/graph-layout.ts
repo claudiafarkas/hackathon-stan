@@ -11,6 +11,9 @@ export type LayoutPerson = {
   title: string | null;
   color: string;
   eventName: string | null;
+  eventId: string | null;
+  viewerPublic: boolean;
+  viewerClose: boolean;
   at: string | null;
   linkKind: LayoutLinkKind;
 };
@@ -42,6 +45,10 @@ export type LaidOutNode = {
   role: GraphRole;
   linkKind: LayoutLinkKind | "you";
   color: string;
+  eventName: string | null;
+  eventId: string | null;
+  closeFriend: boolean;
+  private: boolean;
   summary: string;
   x: number;
   y: number;
@@ -63,6 +70,7 @@ export type LaidOutEdge = {
   x2: number;
   y2: number;
   opacity: number;
+  shaded: boolean;
 };
 
 export type LaidOutGraph = {
@@ -91,7 +99,7 @@ export function layoutPersonalGraph(graph: LayoutGraph): LaidOutGraph {
     const solidNode = placeNode(solid, "solid", solidPoint, "");
     nodes.push(solidNode);
     byId.set(solidNode.id, solidNode);
-    edges.push(link("solid", viewer, solidNode, solid.color));
+    edges.push(link("solid", viewer, solidNode, solid.color, !solid.viewerPublic));
 
     const fresh = solid.dotted.filter((person) => !byId.has(person.id));
     const basis = tangentBasis(direction);
@@ -283,6 +291,10 @@ function placeNode(
     role,
     linkKind: role === "viewer" ? "you" : person.linkKind,
     color: person.color,
+    eventName: person.eventName,
+    eventId: person.eventId,
+    closeFriend: person.viewerClose,
+    private: role === "solid" && !person.viewerPublic,
     summary,
     x: point.x,
     y: point.y,
@@ -300,10 +312,14 @@ function link(
   from: LaidOutNode,
   to: LaidOutNode,
   color: string,
+  shaded = false,
 ): LaidOutEdge {
   const depth = (from.z + to.z) / 2;
-  const opacity =
-    kind === "pending" ? 0.9 : Math.min(1, Math.max(0.38, 0.55 + depth * 0.35));
+  const opacity = shaded
+    ? 0.28
+    : kind === "pending"
+      ? 0.9
+      : Math.min(1, Math.max(0.38, 0.55 + depth * 0.35));
   return {
     fromId: from.id,
     toId: to.id,
@@ -314,6 +330,7 @@ function link(
     x2: to.x,
     y2: to.y,
     opacity: round(opacity),
+    shaded,
   };
 }
 

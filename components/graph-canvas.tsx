@@ -2,8 +2,9 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
+import { ConnectionVisibility } from "@/components/connection-visibility";
 import { textButton } from "@/components/ui";
-import type { LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
+import type { LaidOutEdge, LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
 
 const MIN_ZOOM = 0.45;
 const MAX_ZOOM = 3.2;
@@ -24,14 +25,73 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
   const [zoom, setZoom] = useState(1);
   const zoomRef = useRef(zoom);
   zoomRef.current = zoom;
+  const panRef = useRef(pan);
+  panRef.current = pan;
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchRef = useRef<{ distance: number; zoom: number } | null>(null);
   const [dragging, setDragging] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [bubble, setBubble] = useState<{ left: number; top: number } | null>(null);
+  const [hover, setHover] = useState<HoverTarget>(null);
+  const [bubble, setBubble] = useState<{ left: number; top: number; maxHeight: number } | null>(null);
   const [pixelsPerUnit, setPixelsPerUnit] = useState(1);
 
   const selected = scene.nodes.find((node) => node.id === selectedId) ?? null;
+  const focus = focusOf(scene, hover);
+  const caption = hoverCaption(scene, hover);
+
+  useEffect(() => {
+    const frame = frameRef.current;
+    if (!frame) return;
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const nodes = new Map(scene.nodes.map((node) => [node.id, node]));
+    let raf = 0;
+
+    const paint = (time: number | null) => {
+      for (const node of scene.nodes) {
+        const group = frame.querySelector<SVGGElement>(`[data-node="${cssEscape(node.id)}"]`);
+        if (!group) continue;
+        const circle = group.querySelector("[data-dot]");
+        if (time === null) {
+          group.removeAttribute("transform");
+          circle?.setAttribute("r", String(node.radius));
+          continue;
+        }
+        const offset = floatOffset(node.id, time);
+        group.setAttribute("transform", `translate(${offset.x} ${offset.y})`);
+        circle?.setAttribute("r", String(node.radius * offset.scale));
+      }
+      for (const edge of scene.edges) {
+        const group = frame.querySelector<SVGGElement>(`[data-edge="${cssEscape(edgeKey(edge))}"]`);
+        const from = nodes.get(edge.fromId);
+        const to = nodes.get(edge.toId);
+        if (!group || !from || !to) continue;
+        const a = time === null ? null : floatOffset(from.id, time);
+        const b = time === null ? null : floatOffset(to.id, time);
+        for (const line of group.querySelectorAll("line")) {
+          line.setAttribute("x1", String(from.x + (a?.x ?? 0)));
+          line.setAttribute("y1", String(from.y + (a?.y ?? 0)));
+          line.setAttribute("x2", String(to.x + (b?.x ?? 0)));
+          line.setAttribute("y2", String(to.y + (b?.y ?? 0)));
+        }
+      }
+    };
+
+    const loop = (time: number) => {
+      paint(media.matches ? null : time);
+      if (!media.matches) raf = requestAnimationFrame(loop);
+    };
+    const start = () => {
+      cancelAnimationFrame(raf);
+      if (media.matches) paint(null);
+      else raf = requestAnimationFrame(loop);
+    };
+    start();
+    media.addEventListener("change", start);
+    return () => {
+      cancelAnimationFrame(raf);
+      media.removeEventListener("change", start);
+    };
+  }, [scene]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -82,14 +142,14 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
     const frameBox = frame.getBoundingClientRect();
     const dotBox = dot.getBoundingClientRect();
     const width = Math.min(272, frameBox.width - 16);
-    const height = 250;
+    const height = Math.min(selected.role === "solid" ? 420 : 280, frameBox.height - 16);
     let left = dotBox.right - frameBox.left + 14;
     let top = dotBox.top - frameBox.top - 12;
     if (left + width > frameBox.width - 8) left = dotBox.left - frameBox.left - width - 14;
     if (left < 8) left = 8;
     if (top + height > frameBox.height - 8) top = frameBox.height - height - 8;
     if (top < 8) top = 8;
-    setBubble({ left, top });
+    setBubble({ left, top, maxHeight: height });
   }, [selected, pan, zoom, scene]);
 
   useLayoutEffect(() => {
@@ -103,6 +163,23 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
       const landscape = box.height < 520 && box.width / box.height > viewBox.width / viewBox.height;
       svg.setAttribute("preserveAspectRatio", landscape ? "none" : "xMidYMid meet");
       const fit = Math.min(box.width / viewBox.width, box.height / viewBox.height);
+      const panNow = panRef.current;
+      if (box.width < 800 && Math.abs(zoomRef.current - 1) < 0.02 && panNow.x === 0 && panNow.y === 0) {
+        const readable = clamp((14 / 12) / Math.max(fit, 0.05), 1, 2.15);
+        const viewer = frame.querySelector<SVGGraphicsElement>('[aria-label$=", you"]');
+        if (viewer && readable > 1.05) {
+          const dot = viewer.getBoundingClientRect();
+          const originX = box.left + box.width / 2;
+          const originY = box.top + box.height / 2;
+          const nextX = originX + (dot.left + dot.width / 2 - originX) * readable;
+          const nextY = originY + (dot.top + dot.height / 2 - originY) * readable;
+          setPan({
+            x: box.left + box.width * 0.42 - nextX,
+            y: box.top + box.height * 0.58 - nextY,
+          });
+          setZoom(readable);
+        }
+      }
       setPixelsPerUnit(Math.max(0.05, fit * zoomRef.current));
     };
     apply();
@@ -110,6 +187,11 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
     observer.observe(frame);
     return () => observer.disconnect();
   }, [scene.viewBox, zoom]);
+
+  function showHover(event: ReactPointerEvent, next: Exclude<HoverTarget, null>) {
+    if (event.pointerType !== "mouse") return;
+    setHover(next);
+  }
 
   function changeZoom(factor: number) {
     setZoom((current) => clamp(current * factor, MIN_ZOOM, MAX_ZOOM));
@@ -154,6 +236,7 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
     if (!drag.moved && Math.hypot(dx, dy) > 8) {
       drag.moved = true;
       setDragging(true);
+      setHover(null);
       event.currentTarget.setPointerCapture(event.pointerId);
     }
     if (drag.moved) setPan({ x: drag.panX + dx, y: drag.panY + dy });
@@ -193,65 +276,122 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
         preserveAspectRatio="xMidYMid meet"
         style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})` }}
       >
-        {scene.edges.map((edge) => (
-          <line
-            key={`${edge.kind}:${edge.fromId}:${edge.toId}`}
-            x1={edge.x1}
-            y1={edge.y1}
-            x2={edge.x2}
-            y2={edge.y2}
-            stroke={edge.color}
-            strokeWidth={screenUnits(edge.kind === "solid" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2, pixelsPerUnit)}
-            strokeLinecap="round"
-            strokeDasharray={edge.kind === "dotted" ? dotPattern(pixelsPerUnit) : undefined}
-            strokeOpacity={edge.opacity}
-          />
-        ))}
-        {scene.nodes.map((node) => (
-          <g
-            key={node.id}
-            data-node={node.id}
-            role="button"
-            tabIndex={0}
-            aria-label={nodeAria(node)}
-            className="cursor-pointer outline-none"
-            onClick={(event) => {
-              event.stopPropagation();
-              setSelectedId(node.id);
-            }}
-          >
-            <rect {...hitBox(node)} fill="transparent" />
-            <circle
-              cx={node.x}
-              cy={node.y}
-              r={node.radius}
-              fill={
-                node.role === "viewer"
-                  ? "#16181d"
-                  : node.role === "dotted" || node.role === "pending"
-                    ? "#ffffff"
-                    : node.color
-              }
-              stroke={node.role === "viewer" ? "#2f6d66" : node.color}
-              strokeWidth={screenUnits(node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25, pixelsPerUnit)}
-            />
-            <text
-              x={node.labelX}
-              y={node.labelY}
-              textAnchor={node.labelAnchor}
-              dominantBaseline="central"
-              fontSize={12}
-              fontFamily="inherit"
-              className={`pointer-events-none fill-ink ${
-                node.role === "viewer" ? "font-semibold" : "font-medium"
-              }`}
+        {scene.edges.map((edge) => {
+          const key = edgeKey(edge);
+          const active = focus?.edges.has(key) ?? false;
+          const quiet = focus ? !active : false;
+          const from = scene.nodes.find((node) => node.id === edge.fromId);
+          const to = scene.nodes.find((node) => node.id === edge.toId);
+          return (
+            <g
+              key={key}
+              data-edge={key}
+              className="cursor-pointer"
+              style={{ opacity: quiet ? 0.14 : 1, transition: "opacity 160ms ease" }}
+              onPointerEnter={(event) => showHover(event, { kind: "edge", id: key })}
+              onPointerLeave={() => setHover((current) => (current?.kind === "edge" && current.id === key ? null : current))}
             >
-              {node.name}
-            </text>
-          </g>
-        ))}
+              <line
+                x1={edge.x1}
+                y1={edge.y1}
+                x2={edge.x2}
+                y2={edge.y2}
+                stroke={edge.color}
+                strokeWidth={screenUnits((edge.kind === "solid" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2) * (active ? 2.1 : 1), pixelsPerUnit)}
+                strokeLinecap="round"
+                strokeDasharray={edge.kind === "dotted" ? dotPattern(pixelsPerUnit) : undefined}
+                strokeOpacity={edge.opacity}
+                pointerEvents="none"
+              />
+              <line
+                x1={edge.x1}
+                y1={edge.y1}
+                x2={edge.x2}
+                y2={edge.y2}
+                stroke="transparent"
+                strokeWidth={screenUnits(16, pixelsPerUnit)}
+                strokeLinecap="round"
+              >
+                <title>{from && to ? `${from.name} and ${to.name}` : "Connection"}</title>
+              </line>
+            </g>
+          );
+        })}
+        {scene.nodes.map((node) => {
+          const active = hover?.kind === "node" && hover.id === node.id;
+          const quiet = focus ? !focus.nodes.has(node.id) : false;
+          return (
+            <g
+              key={node.id}
+              data-node={node.id}
+              role="button"
+              tabIndex={0}
+              aria-label={nodeAria(node)}
+              className="cursor-pointer outline-none"
+              style={{ opacity: quiet ? 0.16 : 1, transition: "opacity 160ms ease" }}
+              onPointerEnter={(event) => showHover(event, { kind: "node", id: node.id })}
+              onPointerLeave={() => setHover((current) => (current?.kind === "node" && current.id === node.id ? null : current))}
+              onClick={(event) => {
+                event.stopPropagation();
+                setSelectedId(node.id);
+              }}
+            >
+              <rect {...hitBox(node)} fill="transparent" />
+              {active ? (
+                <circle
+                  cx={node.x}
+                  cy={node.y}
+                  r={node.radius + screenUnits(6, pixelsPerUnit)}
+                  fill="none"
+                  stroke={node.role === "viewer" ? "#2f6d66" : node.color}
+                  strokeOpacity={0.45}
+                  strokeWidth={screenUnits(1.6, pixelsPerUnit)}
+                  pointerEvents="none"
+                />
+              ) : null}
+              <circle
+                data-dot=""
+                cx={node.x}
+                cy={node.y}
+                r={node.radius}
+                fill={node.role === "dotted" || node.role === "pending" || node.role === "viewer" ? "#ffffff" : node.color}
+                fillOpacity={node.private ? 0.35 : 1}
+                stroke={node.role === "viewer" ? "#2f6d66" : node.color}
+                strokeOpacity={node.private ? 0.4 : 1}
+                strokeWidth={screenUnits(node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25, pixelsPerUnit)}
+              />
+              <text
+                x={node.labelX}
+                y={node.labelY}
+                textAnchor={node.labelAnchor}
+                dominantBaseline="central"
+                fontSize={12}
+                fontFamily="inherit"
+                className={`pointer-events-none fill-ink ${node.role === "viewer" ? "font-semibold" : "font-medium"}`}
+              >
+                {node.name}
+              </text>
+            </g>
+          );
+        })}
       </svg>
-      {selected && bubble ? <ProfileBubble node={selected} left={bubble.left} top={bubble.top} onClose={() => setSelectedId(null)} /> : null}
+      <p
+        aria-live="polite"
+        className={`pointer-events-none absolute bottom-3 left-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl border border-white/80 bg-white/80 px-3 py-2 text-xs text-ink shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl ${
+          caption ? "" : "hidden"
+        }`}
+      >
+        {caption}
+      </p>
+      {selected && bubble ? (
+        <ProfileBubble
+          node={selected}
+          left={bubble.left}
+          top={bubble.top}
+          maxHeight={bubble.maxHeight}
+          onClose={() => setSelectedId(null)}
+        />
+      ) : null}
       <div data-zoom className="absolute bottom-3 right-3 z-10 flex flex-col gap-2">
         <ZoomButton label="Zoom in" onClick={() => changeZoom(1.2)}>
           +
@@ -290,11 +430,13 @@ function ProfileBubble({
   node,
   left,
   top,
+  maxHeight,
   onClose,
 }: {
   node: LaidOutNode;
   left: number;
   top: number;
+  maxHeight: number;
   onClose: () => void;
 }) {
   return (
@@ -302,8 +444,8 @@ function ProfileBubble({
       data-bubble
       role="dialog"
       aria-label={`${node.name} profile`}
-      className="absolute z-20 w-[min(17rem,calc(100%-1rem))] rounded-[24px] border border-white/80 bg-white/90 p-4 shadow-[0_18px_50px_rgba(90,70,120,0.16)] backdrop-blur-xl"
-      style={{ left, top }}
+      className="absolute z-20 w-[min(17rem,calc(100%-1rem))] overflow-y-auto rounded-[24px] border border-white/80 bg-white/90 p-4 shadow-[0_18px_50px_rgba(90,70,120,0.16)] backdrop-blur-xl"
+      style={{ left, top, maxHeight }}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -336,25 +478,31 @@ function ProfileBubble({
             </a>
           </dd>
         </div>
-        <div>
-          <dt className="text-muted">LinkedIn</dt>
-          <dd className="mt-0.5 break-all">
-            {node.linkedin_url ? (
+        {node.linkedin_url ? (
+          <div>
+            <dt className="text-muted">LinkedIn</dt>
+            <dd className="mt-0.5">
               <a
                 href={node.linkedin_url}
                 target="_blank"
                 rel="noreferrer"
                 className="text-blue underline-offset-4 hover:underline"
               >
-                {node.linkedin_url.replace(/^https?:\/\/(www\.)?/, "")}
+                View LinkedIn
               </a>
-            ) : (
-              <span className="text-muted">Not listed.</span>
-            )}
-          </dd>
-        </div>
+            </dd>
+          </div>
+        ) : null}
       </dl>
       <p className="mt-3 text-sm leading-5 text-muted">{node.summary}</p>
+      {node.role === "solid" ? (
+        <ConnectionVisibility
+          otherUserId={node.id}
+          returnTo="/"
+          isPublic={!node.private}
+          isClose={node.closeFriend}
+        />
+      ) : null}
       <Link href={`/u/${node.id}`} className={`${textButton} mt-4 inline-block`}>
         View profile
       </Link>
@@ -391,11 +539,76 @@ function nodeAria(node: LaidOutNode): string {
   return `${node.name}, ${roleLabel(node).toLowerCase()}`;
 }
 
+type HoverTarget = { kind: "node" | "edge"; id: string } | null;
+
+function focusOf(scene: LaidOutGraph, hover: HoverTarget): { nodes: Set<string>; edges: Set<string> } | null {
+  if (!hover) return null;
+  if (hover.kind === "node") {
+    const nodes = new Set([hover.id]);
+    const edges = new Set<string>();
+    for (const edge of scene.edges) {
+      if (edge.fromId !== hover.id && edge.toId !== hover.id) continue;
+      edges.add(edgeKey(edge));
+      nodes.add(edge.fromId);
+      nodes.add(edge.toId);
+    }
+    return { nodes, edges };
+  }
+  const edge = scene.edges.find((item) => edgeKey(item) === hover.id);
+  if (!edge) return null;
+  return { nodes: new Set([edge.fromId, edge.toId]), edges: new Set([hover.id]) };
+}
+
+function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
+  if (!hover) return null;
+  if (hover.kind === "node") {
+    const node = scene.nodes.find((item) => item.id === hover.id);
+    if (!node) return null;
+    if (node.role === "viewer") return "You";
+    const detail = node.role === "dotted" ? "Could reach" : node.role === "pending" ? "Pending" : roleLabel(node);
+    return node.eventName ? `${node.name} · ${detail} · ${node.eventName}` : `${node.name} · ${detail}`;
+  }
+  const edge = scene.edges.find((item) => edgeKey(item) === hover.id);
+  if (!edge) return null;
+  const from = scene.nodes.find((node) => node.id === edge.fromId);
+  const to = scene.nodes.find((node) => node.id === edge.toId);
+  if (!from || !to) return null;
+  const kind = edge.kind === "dotted" ? "Could reach" : edge.kind === "pending" ? "Pending" : "Met";
+  return to.eventName
+    ? `${from.name} — ${to.name} · ${kind} · ${to.eventName}`
+    : `${from.name} — ${to.name} · ${kind}`;
+}
+
 function roleLabel(node: LaidOutNode): string {
   if (node.role === "viewer" || node.linkKind === "you") return "You";
   if (node.role === "pending" || node.linkKind === "pending") return "Pending";
   if (node.role === "dotted") return "Most recently connected";
+  if (node.private && node.closeFriend) return "Private · Close friend";
+  if (node.private) return "Private";
+  if (node.closeFriend) return "Close friend";
   return "Confirmed";
+}
+
+function edgeKey(edge: LaidOutEdge): string {
+  return `${edge.kind}:${edge.fromId}:${edge.toId}`;
+}
+
+function floatOffset(id: string, time: number): { x: number; y: number; scale: number } {
+  const phase = hashString(id);
+  const t = time / 1000;
+  return {
+    x: Math.sin(t * 0.55 + phase) * 8,
+    y: Math.cos(t * 0.47 + phase * 1.3) * 6,
+    scale: 1 + Math.sin(t * 0.36 + phase * 0.8) * 0.07,
+  };
+}
+
+function hashString(value: string): number {
+  let hash = 0;
+  for (let index = 0; index < value.length; index += 1) {
+    hash = (hash * 31 + value.charCodeAt(index)) >>> 0;
+  }
+  return (hash % 6283) / 1000;
 }
 
 function screenUnits(pixels: number, pixelsPerUnit: number): number {

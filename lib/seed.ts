@@ -36,11 +36,19 @@ const STATEMENTS = [
     event_id TEXT REFERENCES events(id),
     created_at TEXT NOT NULL,
     confirmed_at TEXT,
+    user_a_public BOOLEAN NOT NULL DEFAULT FALSE,
+    user_b_public BOOLEAN NOT NULL DEFAULT FALSE,
+    user_a_close BOOLEAN NOT NULL DEFAULT FALSE,
+    user_b_close BOOLEAN NOT NULL DEFAULT FALSE,
     CHECK (user_a_id < user_b_id)
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS connections_pair ON connections (user_a_id, user_b_id)`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS industry TEXT`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS title TEXT`,
+  `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_a_public BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_b_public BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_a_close BOOLEAN NOT NULL DEFAULT FALSE`,
+  `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_b_close BOOLEAN NOT NULL DEFAULT FALSE`,
 ];
 
 export async function migrate(): Promise<void> {
@@ -58,6 +66,7 @@ export async function seed(): Promise<"inserted" | "present"> {
   );
   if (existing) {
     await backfillProfileFields();
+    await backfillSeedVisibility();
     return "present";
   }
   await transaction((sql) => insertSeed(sql));
@@ -220,6 +229,22 @@ async function backfillProfileFields(): Promise<void> {
   }
 }
 
+async function backfillSeedVisibility(): Promise<void> {
+  for (const row of CONNECTIONS) {
+    await execute(
+      `UPDATE connections
+       SET user_a_public = TRUE, user_b_public = TRUE
+       WHERE id = $1
+         AND status = 'confirmed'
+         AND user_a_public = FALSE
+         AND user_b_public = FALSE
+         AND user_a_close = FALSE
+         AND user_b_close = FALSE`,
+      [row.id],
+    );
+  }
+}
+
 async function insertSeed(sql: Queryable): Promise<void> {
   for (const user of USERS) {
     await execute(
@@ -266,8 +291,9 @@ async function insertSeed(sql: Queryable): Promise<void> {
   for (const row of CONNECTIONS) {
     await execute(
       `INSERT INTO connections (
-         id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+         id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at,
+         user_a_public, user_b_public, user_a_close, user_b_close
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, TRUE, FALSE, FALSE)`,
       [
         row.id,
         row.user_a_id,

@@ -4,9 +4,11 @@ import {
   requestConnection,
 } from "@/app/actions/connections";
 import { primaryButton, secondaryButton } from "@/components/ui";
+import { ConnectionVisibility } from "@/components/connection-visibility";
 import {
   getConnectionBetween,
   getSharedAcceptedEvents,
+  viewerSide,
   type AcceptedEvent,
   type ConnectionStatus,
 } from "@/lib/db";
@@ -21,6 +23,7 @@ const CONNECT_ERRORS: Record<string, string> = {
   "bad-event": "Choose an event you have both accepted.",
   "not-recipient": "Waiting on the other person to answer.",
   "not-pending": "That request is no longer pending.",
+  "not-confirmed": "That connection isn't confirmed.",
   save: "LinkUp couldn't save that. Try again.",
 };
 
@@ -59,6 +62,7 @@ export async function ProfileConnection({
   }
 
   const connection = await getConnectionBetween(viewerId, subjectId);
+  const side = connection ? viewerSide(connection, viewerId) : null;
   const sharedEvents =
     connection && connection.status === "pending" && connection.requested_by !== viewerId
       ? await getSharedAcceptedEvents(viewerId, subjectId)
@@ -86,6 +90,8 @@ export async function ProfileConnection({
             eventName={connection.event_name}
             sharedEvents={sharedEvents}
             returnTo={returnTo}
+            isPublic={side?.isPublic ?? false}
+            isClose={side?.isClose ?? false}
           />
         </>
       ) : (
@@ -104,6 +110,8 @@ function ConnectionBody({
   eventName,
   sharedEvents,
   returnTo,
+  isPublic,
+  isClose,
 }: {
   status: ConnectionStatus;
   otherUserId: string;
@@ -113,6 +121,8 @@ function ConnectionBody({
   eventName: string | null;
   sharedEvents: AcceptedEvent[];
   returnTo: string;
+  isPublic: boolean;
+  isClose: boolean;
 }) {
   if (status === "pending" && viewerRequested) {
     return <p className="mt-2 text-sm text-muted">Waiting for {otherName} to confirm.</p>;
@@ -129,16 +139,26 @@ function ConnectionBody({
   }
 
   if (status === "confirmed") {
-    return eventName ? (
-      <p className="mt-2 flex items-center gap-2 text-sm text-muted">
-        <span
-          aria-hidden
-          className="inline-block h-2 w-2 shrink-0 rounded-full"
-          style={{ backgroundColor: eventColor(eventId) }}
+    return (
+      <div>
+        {eventName ? (
+          <p className="mt-2 flex items-center gap-2 text-sm text-muted">
+            <span
+              aria-hidden
+              className="inline-block h-2 w-2 shrink-0 rounded-full"
+              style={{ backgroundColor: eventColor(eventId) }}
+            />
+            {eventName}
+          </p>
+        ) : null}
+        <ConnectionVisibility
+          otherUserId={otherUserId}
+          returnTo={returnTo}
+          isPublic={isPublic}
+          isClose={isClose}
         />
-        {eventName}
-      </p>
-    ) : null;
+      </div>
+    );
   }
 
   return <ConnectForm otherUserId={otherUserId} returnTo={returnTo} label="Connect again" />;

@@ -21,6 +21,15 @@ export type GraphLink = GraphPerson & {
   created_at: string;
   event_id: string | null;
   event_name: string | null;
+  viewer_public: boolean;
+  viewer_close: boolean;
+};
+
+export type ReachablePerson = {
+  id: string;
+  name: string;
+  viaId: string;
+  viaName: string;
 };
 
 export type GraphSolid = GraphLink & {
@@ -37,7 +46,9 @@ const LINK_COLUMNS = `
   u.id AS id, u.name AS name, u.email AS email, u.linkedin_url AS linkedin_url,
   u.industry AS industry, u.title AS title,
   c.confirmed_at AS confirmed_at, c.created_at AS created_at,
-  c.event_id AS event_id, e.name AS event_name
+  c.event_id AS event_id, e.name AS event_name,
+  CASE WHEN c.user_a_id = $1 THEN c.user_a_public ELSE c.user_b_public END AS viewer_public,
+  CASE WHEN c.user_a_id = $1 THEN c.user_a_close ELSE c.user_b_close END AS viewer_close
 `;
 
 const SOLID_SQL = `
@@ -75,7 +86,8 @@ const DOTTED_SQL = `
   SELECT
     ranked.neighbor_id,
     ranked.id, ranked.name, ranked.email, ranked.linkedin_url, ranked.industry, ranked.title,
-    ranked.confirmed_at, ranked.created_at, ranked.event_id, ranked.event_name
+    ranked.confirmed_at, ranked.created_at, ranked.event_id, ranked.event_name,
+    ranked.viewer_public, ranked.viewer_close
   FROM (
     SELECT
       vc.person_id AS neighbor_id,
@@ -83,6 +95,8 @@ const DOTTED_SQL = `
       u.industry AS industry, u.title AS title,
       c.confirmed_at AS confirmed_at, c.created_at AS created_at,
       c.event_id AS event_id, e.name AS event_name,
+      TRUE AS viewer_public,
+      FALSE AS viewer_close,
       ROW_NUMBER() OVER (
         PARTITION BY vc.person_id
         ORDER BY c.confirmed_at DESC, u.id ASC
@@ -96,6 +110,10 @@ const DOTTED_SQL = `
     LEFT JOIN events e ON e.id = c.event_id
     WHERE u.id <> $1
       AND u.id NOT IN (SELECT person_id FROM viewer_confirmed)
+      AND (
+        (c.user_a_id = vc.person_id AND c.user_a_public)
+        OR (c.user_b_id = vc.person_id AND c.user_b_public)
+      )
   ) ranked
   WHERE ranked.rn <= 5
   ORDER BY ranked.neighbor_id, ranked.rn
@@ -109,9 +127,11 @@ export async function getPersonalGraph(
   if (!viewer) return null;
 
   const [solids, pending, dottedRows] = await Promise.all([
-    query<GraphLink>(SOLID_SQL, [viewerId]),
-    query<GraphLink>(PENDING_SQL, [viewerId]),
-    query<GraphLink & { neighbor_id: string }>(DOTTED_SQL, [viewerId]),
+    query<GraphLink>(SOLID_SQL, [viewerId]).then((rows) => rows.map(normalizeLink)),
+    query<GraphLink>(PENDING_SQL, [viewerId]).then((rows) => rows.map(normalizeLink)),
+    query<GraphLink & { neighbor_id: string }>(DOTTED_SQL, [viewerId]).then((rows) =>
+      rows.map((row) => ({ ...normalizeLink(row), neighbor_id: row.neighbor_id })),
+    ),
   ]);
   const dottedByNeighbor = new Map<string, GraphLink[]>();
   for (const row of dottedRows) {
@@ -136,6 +156,28 @@ export async function getPersonalGraph(
     })),
     pending,
   };
+}
+
+export function graphCounts(graph: PersonalGraph): { connections: number; reachable: number } {
+  const reachable = new Set<string>();
+  for (const solid of graph.solids) {
+    for (const person of solid.dotted) reachable.add(person.id);
+  }
+  return { connections: graph.solids.length, reachable: reachable.size };
+}
+
+export function reachablePeople(graph: PersonalGraph): ReachablePerson[] {
+  const seen = new Set<string>();
+  const rows: ReachablePerson[] = [];
+  for (const solid of graph.solids) {
+    const viaName = solid.name.split(/\s+/)[0] || solid.name;
+    for (const person of solid.dotted) {
+      if (seen.has(person.id)) continue;
+      seen.add(person.id);
+      rows.push({ id: person.id, name: person.name, viaId: solid.id, viaName });
+    }
+  }
+  return rows;
 }
 
 export function toLayoutGraph(graph: PersonalGraph): LayoutGraph {
@@ -195,8 +237,24 @@ function layoutLink(
     ...layoutPerson(link, linkKind),
     color: eventColor(link.event_id),
     eventName: link.event_name,
+    eventId: link.event_id,
+    viewerPublic: linkKind === "confirmed" ? link.viewer_public : true,
+    viewerClose: linkKind === "confirmed" ? link.viewer_close : false,
     at: linkKind === "pending" ? link.created_at : link.confirmed_at,
   };
+}
+
+function normalizeLink<T extends GraphLink>(row: T): T {
+  const raw = row as T & { viewer_public: unknown; viewer_close: unknown };
+  return {
+    ...row,
+    viewer_public: asBool(raw.viewer_public),
+    viewer_close: asBool(raw.viewer_close),
+  };
+}
+
+function asBool(value: unknown): boolean {
+  return value === true || value === "t" || value === "true" || value === 1;
 }
 
 function layoutPerson(
@@ -212,6 +270,9 @@ function layoutPerson(
     title: person.title,
     color: "#16181d",
     eventName: null,
+    eventId: null,
+    viewerPublic: true,
+    viewerClose: false,
     at: null,
     linkKind,
   };

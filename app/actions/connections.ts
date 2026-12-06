@@ -6,6 +6,7 @@ import {
   acceptConnection as acceptConnectionRow,
   declineConnection as declineConnectionRow,
   requestConnection as requestConnectionRow,
+  setViewerConnectionFlag,
 } from "@/lib/db";
 import { isProfileUserId } from "@/lib/profile-link";
 import { getCurrentUser } from "@/lib/session";
@@ -68,8 +69,31 @@ export async function declineConnection(formData: FormData) {
   finish(returnTo, otherId);
 }
 
+export async function updateConnectionSide(formData: FormData) {
+  const otherId = String(formData.get("otherUserId") ?? "");
+  const returnTo = safeReturnTo(formData.get("returnTo"), profilePath(otherId));
+  const action = String(formData.get("visibilityAction") ?? "");
+  const user = await getCurrentUser();
+  if (!user) redirect(withError(returnTo, "signin"));
+  if (!isProfileUserId(otherId)) redirect(withError(returnTo, "missing"));
+  if (action !== "public" && action !== "close" && action !== "unclose") {
+    redirect(withError(returnTo, "save"));
+  }
+
+  let result: Awaited<ReturnType<typeof setViewerConnectionFlag>>;
+  try {
+    result = await setViewerConnectionFlag(user.id, otherId, action);
+  } catch {
+    redirect(withError(returnTo, "save"));
+  }
+
+  if (result !== "ok") redirect(withError(returnTo, result === "missing" ? "missing" : "not-confirmed"));
+  finish(returnTo, otherId);
+}
+
 function finish(returnTo: string, otherId: string) {
   revalidatePath("/");
+  revalidatePath("/common-ground");
   if (isProfileUserId(otherId)) revalidatePath(`/u/${otherId}`);
   redirect(returnTo);
 }

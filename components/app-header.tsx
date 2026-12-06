@@ -31,11 +31,15 @@ export function AppHeader({
           </Link>
         </div>
         <SessionSwitcher people={people} currentUserId={currentUserId} />
-        {currentUserId ? (
-          <div className="ml-auto">
-            <ScanProfile />
-          </div>
-        ) : null}
+        <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
+          <Link
+            href="/common-ground"
+            className="text-[11px] font-medium text-ink/70 underline-offset-2 hover:text-ink hover:underline sm:text-xs"
+          >
+            Common Ground
+          </Link>
+          {currentUserId ? <ScanProfile /> : null}
+        </div>
       </div>
     </header>
   );

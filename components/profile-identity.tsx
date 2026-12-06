@@ -1,16 +1,18 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { AcceptedEvents } from "@/components/accepted-events";
+import { AcceptedEvents, EventList } from "@/components/accepted-events";
+import { ProfileLinkActions } from "@/components/profile-link-actions";
 import { ProfileName } from "@/components/profile-name";
 import { primaryButton } from "@/components/ui";
-import type { AcceptedEvent, User } from "@/lib/db";
+import type { AcceptedEvent, MutualConnection, User } from "@/lib/db";
 
 export function ProfileIdentity({
   user,
   events,
   connectionCount,
-  potentialCount,
-  tableHref,
+  reachableCount,
+  showStats = false,
+  qrLabel,
   profileUrl,
   qrDataUrl,
   lede,
@@ -18,12 +20,15 @@ export function ProfileIdentity({
   showAddEvent = false,
   requests,
   notice,
+  sharedEvents,
+  mutuals,
 }: {
   user: User;
   events: AcceptedEvent[];
   connectionCount: number;
-  potentialCount: number;
-  tableHref?: string;
+  reachableCount: number;
+  showStats?: boolean;
+  qrLabel: string;
   profileUrl: string;
   qrDataUrl: string;
   lede?: string;
@@ -31,19 +36,18 @@ export function ProfileIdentity({
   showAddEvent?: boolean;
   requests?: ReactNode;
   notice?: ReactNode;
+  sharedEvents?: AcceptedEvent[];
+  mutuals?: MutualConnection[];
 }) {
   return (
     <div>
-      <div className="mt-2 flex items-end justify-between gap-3">
+      <div className="mt-2 flex items-start justify-between gap-3">
         <ProfileName name={user.name} />
-        <div data-profile-qr className="w-fit shrink-0 rounded-2xl border border-line bg-white p-1.5">
-          <img
-            src={qrDataUrl}
-            alt={`QR code for ${user.name}`}
-            width={72}
-            height={72}
-            className="h-[72px] w-[72px]"
-          />
+        <div className="flex w-24 shrink-0 flex-col items-center">
+          <div data-profile-qr className="w-fit rounded-2xl border border-line bg-white p-1.5">
+            <img src={qrDataUrl} alt={qrLabel} width={60} height={60} className="h-[60px] w-[60px]" />
+          </div>
+          <p className="mt-1 text-center text-[10px] leading-snug text-muted">{qrLabel}</p>
         </div>
       </div>
       {user.industry || user.title ? (
@@ -52,11 +56,12 @@ export function ProfileIdentity({
           {user.title ? <ProfileTag label="Title" value={user.title} /> : null}
         </div>
       ) : null}
-      <p className="mt-3 text-sm text-muted">
-        <CountLink href={tableHref}>{countLabel(connectionCount, "connection")}</CountLink>
-        <span aria-hidden> · </span>
-        <CountLink href={tableHref}>{countLabel(potentialCount, "potential connection")}</CountLink>
-      </p>
+      {showStats ? (
+        <div className="mt-3 flex gap-5">
+          <Stat value={connectionCount} label={connectionCount === 1 ? "connection" : "connections"} />
+          <Stat value={reachableCount} label="reachable" />
+        </div>
+      ) : null}
       {requests}
       {lede ? <p className="mt-2 text-sm text-muted">{lede}</p> : null}
 
@@ -69,30 +74,24 @@ export function ProfileIdentity({
             </a>
           </dd>
         </div>
-        <div>
-          <dt className="text-sm text-muted">LinkedIn</dt>
-          <dd className="mt-0.5 break-all text-sm">
-            {user.linkedin_url ? (
+        {user.linkedin_url ? (
+          <div>
+            <dt className="text-sm text-muted">LinkedIn</dt>
+            <dd className="mt-0.5 text-sm">
               <a
                 href={user.linkedin_url}
                 target="_blank"
                 rel="noreferrer"
                 className="text-blue underline-offset-4 hover:underline"
               >
-                {user.linkedin_url}
+                View LinkedIn
               </a>
-            ) : (
-              <span className="text-muted">Not listed.</span>
-            )}
-          </dd>
-        </div>
+            </dd>
+          </div>
+        ) : null}
       </dl>
 
-      <p className="mt-3 break-all text-xs text-muted">
-        <a href={profileUrl} className="underline-offset-4 hover:text-ink hover:underline">
-          {profileUrl}
-        </a>
-      </p>
+      <ProfileLinkActions url={profileUrl} />
 
       {notice}
 
@@ -107,16 +106,49 @@ export function ProfileIdentity({
         </div>
         <AcceptedEvents events={events} canEdit={canEditEvents} />
       </div>
+
+      {sharedEvents ? (
+        <div className="mt-8">
+          <h2 className="text-sm font-medium">Shared events</h2>
+          {sharedEvents.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">None</p>
+          ) : (
+            <EventList events={sharedEvents} />
+          )}
+        </div>
+      ) : null}
+
+      {mutuals ? (
+        <div className="mt-8">
+          <h2 className="text-sm font-medium">Mutual connections</h2>
+          {mutuals.length === 0 ? (
+            <p className="mt-2 text-sm text-muted">None yet.</p>
+          ) : (
+            <ul className="mt-2 flex flex-col gap-1">
+              {mutuals.map((person) => (
+                <li key={person.id}>
+                  <Link
+                    href={`/u/${person.id}`}
+                    className="text-sm underline-offset-4 hover:underline"
+                  >
+                    {person.name}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }
 
-function CountLink({ href, children }: { href?: string; children: string }) {
-  if (!href) return <span>{children}</span>;
+function Stat({ value, label }: { value: number; label: string }) {
   return (
-    <Link href={href} className="underline-offset-4 hover:text-ink hover:underline">
-      {children}
-    </Link>
+    <div>
+      <p className="text-lg font-semibold leading-none tabular-nums">{value}</p>
+      <p className="mt-1 text-xs text-muted">{label}</p>
+    </div>
   );
 }
 
@@ -127,8 +159,4 @@ function ProfileTag({ label, value }: { label: string; value: string }) {
       <span>{value}</span>
     </span>
   );
-}
-
-function countLabel(count: number, noun: string): string {
-  return `${count} ${noun}${count === 1 ? "" : "s"}`;
 }

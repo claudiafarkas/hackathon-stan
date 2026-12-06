@@ -9,6 +9,7 @@ import { WelcomeGate } from "@/components/welcome-screen";
 import { getAcceptedEvents, getSwitcherUsers, listConnectionsFor } from "@/lib/db";
 import {
   getPersonalGraph,
+  graphCounts,
   graphLegendEvents,
   graphTableRows,
   toLayoutGraph,
@@ -70,8 +71,7 @@ async function HomeContent({
       ])
     : [[], [], null];
   const tableRows = graph ? graphTableRows(graph) : [];
-  const connectionCount = tableRows.filter((row) => row.kind === "confirmed").length;
-  const potentialCount = tableRows.filter((row) => row.kind === "potential").length;
+  const counts = graph ? graphCounts(graph) : { connections: 0, reachable: 0 };
   const incoming = connections.filter(
     (connection) => connection.status === "pending" && connection.requested_by !== currentUser?.id,
   );
@@ -85,9 +85,10 @@ async function HomeContent({
         <ProfileIdentity
           user={currentUser}
           events={events}
-          connectionCount={connectionCount}
-          potentialCount={potentialCount}
-          tableHref="/?view=table"
+          connectionCount={counts.connections}
+          reachableCount={counts.reachable}
+          showStats
+          qrLabel="My LinkUp QR"
           profileUrl={profileLink}
           qrDataUrl={qrDataUrl}
           lede="The people you already know, and a way to reach the people they know."
