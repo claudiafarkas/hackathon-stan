@@ -79,6 +79,7 @@ export async function seed(): Promise<"inserted" | "present"> {
     ["user_sarah"],
   );
   if (existing) {
+    await ensurePlayCast();
     await backfillProfileFields();
     await backfillSeedVisibility();
     return "present";
@@ -143,6 +144,10 @@ const USERS = [
   person("user_camille", "Camille Nguyen", "camille.nguyen", "Climate", "Founder"),
   person("user_diego", "Diego Morales", "diego.morales", "Education", "Teacher"),
   person("user_elena", "Elena Rossi", "elena.rossi", "Hospitality", "Chef"),
+  person("user_priya", "Priya Shah", "priya.shah", "Hospitality", "Restaurateur"),
+  person("user_noah", "Noah Grant", "noah.grant", "Media", "Photographer"),
+  person("user_iris", "Iris Cho", "iris.cho", "Design", "Florist"),
+  person("user_sam", "Sam Ortiz", "sam.ortiz", "Media", "Producer"),
 ];
 
 const EVENTS = [
@@ -179,6 +184,10 @@ const PARTICIPATIONS = [
   participation("user_camille", "event_river_walk", "2026-11-02T16:15:00.000Z"),
   participation("user_diego", "event_river_walk", "2026-11-02T16:20:00.000Z"),
   participation("user_elena", "event_river_walk", "2026-11-02T16:25:00.000Z"),
+  participation("user_priya", "event_river_walk", "2026-11-02T16:30:00.000Z"),
+  participation("user_noah", "event_river_walk", "2026-11-02T16:35:00.000Z"),
+  participation("user_iris", "event_river_walk", "2026-11-02T16:40:00.000Z"),
+  participation("user_sam", "event_river_walk", "2026-11-02T16:45:00.000Z"),
 ];
 
 const CONNECTIONS = [
@@ -245,6 +254,51 @@ const CONNECTIONS = [
     createdAt: "2026-11-16T16:45:00.000Z",
     confirmedAt: "2026-11-16T17:00:00.000Z",
   }),
+  connection({
+    id: "conn_sarah_john",
+    left: "user_sarah",
+    right: "user_john",
+    requestedBy: "user_sarah",
+    eventId: "event_studio_night",
+    createdAt: "2026-10-20T18:00:00.000Z",
+    confirmedAt: "2026-10-20T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_elena_priya",
+    left: "user_elena",
+    right: "user_priya",
+    requestedBy: "user_elena",
+    eventId: "event_river_walk",
+    createdAt: "2026-11-20T18:00:00.000Z",
+    confirmedAt: "2026-11-20T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_elena_noah",
+    left: "user_elena",
+    right: "user_noah",
+    requestedBy: "user_elena",
+    eventId: "event_river_walk",
+    createdAt: "2026-11-18T18:00:00.000Z",
+    confirmedAt: "2026-11-18T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_priya_iris",
+    left: "user_priya",
+    right: "user_iris",
+    requestedBy: "user_priya",
+    eventId: "event_river_walk",
+    createdAt: "2026-11-22T18:00:00.000Z",
+    confirmedAt: "2026-11-22T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_avery_sam",
+    left: "user_avery",
+    right: "user_sam",
+    requestedBy: "user_avery",
+    eventId: "event_river_walk",
+    createdAt: "2026-11-21T18:00:00.000Z",
+    confirmedAt: "2026-11-21T18:30:00.000Z",
+  }),
 ];
 
 function person(id: string, name: string, slug: string, industry: string, title: string) {
@@ -257,6 +311,62 @@ function person(id: string, name: string, slug: string, industry: string, title:
     title,
     created_at: CREATED_AT,
   };
+}
+
+async function ensurePlayCast(): Promise<void> {
+  for (const user of USERS) {
+    await execute(
+      `INSERT INTO users (id, name, email, linkedin_url, industry, title, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO NOTHING`,
+      [user.id, user.name, user.email, user.linkedin_url, user.industry, user.title, user.created_at],
+    );
+  }
+  for (const event of EVENTS) {
+    await execute(
+      `INSERT INTO events (
+         id, luma_url, name, starts_at, ends_at, location, source, created_at
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        event.id,
+        event.luma_url,
+        event.name,
+        event.starts_at,
+        event.ends_at,
+        event.location,
+        event.source,
+        event.created_at,
+      ],
+    );
+  }
+  for (const row of PARTICIPATIONS) {
+    await execute(
+      `INSERT INTO participations (user_id, event_id, status, updated_at)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (user_id, event_id) DO NOTHING`,
+      [row.user_id, row.event_id, row.status, row.updated_at],
+    );
+  }
+  for (const row of CONNECTIONS) {
+    await execute(
+      `INSERT INTO connections (
+         id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at,
+         user_a_public, user_b_public, user_a_close, user_b_close
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, TRUE, FALSE, FALSE)
+       ON CONFLICT (user_a_id, user_b_id) DO NOTHING`,
+      [
+        row.id,
+        row.user_a_id,
+        row.user_b_id,
+        row.requested_by,
+        row.status,
+        row.event_id,
+        row.created_at,
+        row.confirmed_at,
+      ],
+    );
+  }
 }
 
 async function backfillProfileFields(): Promise<void> {

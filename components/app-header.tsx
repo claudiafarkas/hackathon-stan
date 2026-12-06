@@ -36,13 +36,11 @@ export function AppHeader({
             <Link href="/?welcome=1" className="text-ink/80 underline-offset-2 hover:text-ink hover:underline">
               Welcome
             </Link>
-            <Link
-              href="/admin"
-              aria-current={admin ? "page" : undefined}
-              className="text-ink/80 underline-offset-2 hover:text-ink hover:underline"
-            >
-              Admin
-            </Link>
+            {admin ? (
+              <Link href="/admin" className="text-ink/80 underline-offset-2 hover:text-ink hover:underline">
+                Admin
+              </Link>
+            ) : null}
           </span>
         </div>
         {mode === "demo" ? (

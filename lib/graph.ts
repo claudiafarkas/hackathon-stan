@@ -2,7 +2,8 @@ import "server-only";
 
 import { getUser, query, type User } from "./db";
 import { eventColor } from "./event-color";
-import type { LayoutGraph, LayoutPerson } from "./graph-layout";
+import { arrangeIntroduction, findIntroNode, pairKey, type IntroNode } from "./graph-degrees";
+import type { LayoutBranch, LayoutGraph, LayoutPerson } from "./graph-layout";
 import type { GraphLegendEvent, GraphTableRow } from "./graph-types";
 
 export type { GraphLegendEvent, GraphTableRow } from "./graph-types";
@@ -32,13 +33,13 @@ export type ReachablePerson = {
   viaName: string;
 };
 
-export type GraphSolid = GraphLink & {
-  dotted: GraphLink[];
-};
+export type GraphBranch = IntroNode<GraphLink>;
+
+export type GraphSolid = GraphBranch;
 
 export type PersonalGraph = {
   viewer: GraphPerson;
-  solids: GraphSolid[];
+  solids: GraphBranch[];
   pending: GraphLink[];
 };
 
@@ -74,49 +75,36 @@ const PENDING_SQL = `
   LIMIT 5
 `;
 
-// Potentials through a confirmed neighbor are computed, not stored.
-// One query returns each neighbor's five newest, in that same order.
-const DOTTED_SQL = `
-  WITH viewer_confirmed AS (
-    SELECT CASE WHEN c.user_a_id = $1 THEN c.user_b_id ELSE c.user_a_id END AS person_id
-    FROM connections c
-    WHERE c.status = 'confirmed'
-      AND (c.user_a_id = $1 OR c.user_b_id = $1)
-  )
+const PUBLIC_NEIGHBOR_SQL = `
   SELECT
-    ranked.neighbor_id,
-    ranked.id, ranked.name, ranked.email, ranked.linkedin_url, ranked.industry, ranked.title,
-    ranked.confirmed_at, ranked.created_at, ranked.event_id, ranked.event_name,
-    ranked.viewer_public, ranked.viewer_close
-  FROM (
-    SELECT
-      vc.person_id AS neighbor_id,
-      u.id AS id, u.name AS name, u.email AS email, u.linkedin_url AS linkedin_url,
-      u.industry AS industry, u.title AS title,
-      c.confirmed_at AS confirmed_at, c.created_at AS created_at,
-      c.event_id AS event_id, e.name AS event_name,
-      TRUE AS viewer_public,
-      FALSE AS viewer_close,
-      ROW_NUMBER() OVER (
-        PARTITION BY vc.person_id
-        ORDER BY c.confirmed_at DESC, u.id ASC
-      ) AS rn
-    FROM viewer_confirmed vc
-    JOIN connections c
-      ON c.status = 'confirmed'
-     AND (c.user_a_id = vc.person_id OR c.user_b_id = vc.person_id)
-    JOIN users u
-      ON u.id = CASE WHEN c.user_a_id = vc.person_id THEN c.user_b_id ELSE c.user_a_id END
-    LEFT JOIN events e ON e.id = c.event_id
-    WHERE u.id <> $1
-      AND u.id NOT IN (SELECT person_id FROM viewer_confirmed)
-      AND (
-        (c.user_a_id = vc.person_id AND c.user_a_public)
-        OR (c.user_b_id = vc.person_id AND c.user_b_public)
-      )
-  ) ranked
-  WHERE ranked.rn <= 5
-  ORDER BY ranked.neighbor_id, ranked.rn
+    src.id AS from_id,
+    u.id AS id, u.name AS name, u.email AS email, u.linkedin_url AS linkedin_url,
+    u.industry AS industry, u.title AS title,
+    c.confirmed_at AS confirmed_at, c.created_at AS created_at,
+    c.event_id AS event_id, e.name AS event_name,
+    TRUE AS viewer_public,
+    FALSE AS viewer_close
+  FROM unnest(string_to_array($1, '|')) AS src(id)
+  JOIN connections c
+    ON c.status = 'confirmed'
+   AND (c.user_a_id = src.id OR c.user_b_id = src.id)
+   AND (
+     (c.user_a_id = src.id AND c.user_a_public)
+     OR (c.user_b_id = src.id AND c.user_b_public)
+   )
+  JOIN users u
+    ON u.id = CASE WHEN c.user_a_id = src.id THEN c.user_b_id ELSE c.user_a_id END
+  LEFT JOIN events e ON e.id = c.event_id
+  WHERE u.id <> $2
+  ORDER BY src.id, c.confirmed_at DESC, u.id ASC
+`;
+
+const DIRECT_PAIR_SQL = `
+  SELECT user_a_id, user_b_id
+  FROM connections
+  WHERE status = 'confirmed'
+    AND user_a_id = ANY(string_to_array($1, '|'))
+    AND user_b_id = ANY(string_to_array($1, '|'))
 `;
 
 export async function getPersonalGraph(
@@ -126,20 +114,29 @@ export async function getPersonalGraph(
   const viewer = knownViewer?.id === viewerId ? knownViewer : await getUser(viewerId);
   if (!viewer) return null;
 
-  const [solids, pending, dottedRows] = await Promise.all([
+  const [directs, pending] = await Promise.all([
     query<GraphLink>(SOLID_SQL, [viewerId]).then((rows) => rows.map(normalizeLink)),
     query<GraphLink>(PENDING_SQL, [viewerId]).then((rows) => rows.map(normalizeLink)),
-    query<GraphLink & { neighbor_id: string }>(DOTTED_SQL, [viewerId]).then((rows) =>
-      rows.map((row) => ({ ...normalizeLink(row), neighbor_id: row.neighbor_id })),
-    ),
   ]);
-  const dottedByNeighbor = new Map<string, GraphLink[]>();
-  for (const row of dottedRows) {
-    const list = dottedByNeighbor.get(row.neighbor_id) ?? [];
-    const { neighbor_id: _neighborId, ...person } = row;
+  const directIds = directs.map((person) => person.id);
+  const [pairs, neighborRows] =
+    directIds.length === 0
+      ? [[], []]
+      : await Promise.all([
+          query<{ user_a_id: string; user_b_id: string }>(DIRECT_PAIR_SQL, [directIds.join("|")]),
+          query<GraphLink & { from_id: string }>(PUBLIC_NEIGHBOR_SQL, [directIds.join("|"), viewerId]).then((rows) =>
+            rows.map((row) => ({ ...normalizeLink(row), from_id: row.from_id })),
+          ),
+        ]);
+  const linked = new Set(pairs.map((pair) => pairKey(pair.user_a_id, pair.user_b_id)));
+  const publicNeighbors = new Map<string, GraphLink[]>();
+  for (const row of neighborRows) {
+    const list = publicNeighbors.get(row.from_id) ?? [];
+    const { from_id: _fromId, ...person } = row;
     list.push(person);
-    dottedByNeighbor.set(row.neighbor_id, list);
+    publicNeighbors.set(row.from_id, list);
   }
+  const oldestFirst = [...directs].sort((left, right) => (left.confirmed_at ?? "").localeCompare(right.confirmed_at ?? ""));
 
   return {
     viewer: {
@@ -150,43 +147,44 @@ export async function getPersonalGraph(
       industry: viewer.industry,
       title: viewer.title,
     },
-    solids: solids.map((solid) => ({
-      ...solid,
-      dotted: dottedByNeighbor.get(solid.id) ?? [],
-    })),
+    solids: arrangeIntroduction(oldestFirst, linked, publicNeighbors),
     pending,
   };
 }
 
+export function findGraphBranch(graph: PersonalGraph, id: string): GraphBranch | null {
+  return findIntroNode(graph.solids, id);
+}
+
 export function graphCounts(graph: PersonalGraph): { connections: number; reachable: number } {
-  const reachable = new Set<string>();
-  for (const solid of graph.solids) {
-    for (const person of solid.dotted) reachable.add(person.id);
-  }
-  return { connections: graph.solids.length, reachable: reachable.size };
+  let connections = 0;
+  let reachable = 0;
+  walkBranches(graph.solids, (person) => {
+    if (person.real) connections += 1;
+    else reachable += 1;
+  });
+  return { connections, reachable };
 }
 
 export function reachablePeople(graph: PersonalGraph): ReachablePerson[] {
-  const seen = new Set<string>();
   const rows: ReachablePerson[] = [];
-  for (const solid of graph.solids) {
-    const viaName = solid.name.split(/\s+/)[0] || solid.name;
-    for (const person of solid.dotted) {
-      if (seen.has(person.id)) continue;
-      seen.add(person.id);
-      rows.push({ id: person.id, name: person.name, viaId: solid.id, viaName });
+  const visit = (people: GraphBranch[], via: GraphBranch | null) => {
+    for (const person of people) {
+      if (!person.real && via) {
+        const viaName = via.name.split(/\s+/)[0] || via.name;
+        rows.push({ id: person.id, name: person.name, viaId: via.id, viaName });
+      }
+      visit(person.dotted, person);
     }
-  }
+  };
+  visit(graph.solids, null);
   return rows;
 }
 
 export function toLayoutGraph(graph: PersonalGraph): LayoutGraph {
   return {
     viewer: layoutPerson(graph.viewer, "confirmed"),
-    solids: graph.solids.map((solid) => ({
-      ...layoutLink(solid, "confirmed"),
-      dotted: solid.dotted.map((person) => layoutLink(person, "potential")),
-    })),
+    solids: graph.solids.map((solid) => layoutBranch(solid)),
     pending: graph.pending.map((person) => layoutLink(person, "pending")),
   };
 }
@@ -195,21 +193,15 @@ export function graphTableRows(graph: PersonalGraph): GraphTableRow[] {
   const rows: GraphTableRow[] = [];
   const seen = new Set<string>();
 
-  for (const solid of graph.solids) {
-    rows.push(tableRow(solid, "confirmed", solid.confirmed_at));
-    seen.add(solid.id);
-  }
+  walkBranches(graph.solids, (person) => {
+    if (seen.has(person.id)) return;
+    rows.push(tableRow(person, person.real ? "confirmed" : "potential", person.confirmed_at));
+    seen.add(person.id);
+  });
   for (const person of graph.pending) {
     if (seen.has(person.id)) continue;
     rows.push(tableRow(person, "pending", person.created_at));
     seen.add(person.id);
-  }
-  for (const solid of graph.solids) {
-    for (const person of solid.dotted) {
-      if (seen.has(person.id)) continue;
-      rows.push(tableRow(person, "potential", person.confirmed_at));
-      seen.add(person.id);
-    }
   }
   return rows;
 }
@@ -221,12 +213,25 @@ export function graphLegendEvents(graph: PersonalGraph): GraphLegendEvent[] {
     events.set(eventId, { id: eventId, name: eventName, color: eventColor(eventId) });
   };
 
-  for (const solid of graph.solids) {
-    add(solid.event_id, solid.event_name);
-    for (const person of solid.dotted) add(person.event_id, person.event_name);
-  }
+  walkBranches(graph.solids, (person) => add(person.event_id, person.event_name));
   for (const person of graph.pending) add(person.event_id, person.event_name);
   return [...events.values()];
+}
+
+function layoutBranch(person: GraphBranch): LayoutBranch {
+  return {
+    ...layoutLink(person, person.real ? "confirmed" : "potential"),
+    degree: person.degree,
+    real: person.real,
+    dotted: person.dotted.map((child) => layoutBranch(child)),
+  };
+}
+
+function walkBranches(people: readonly GraphBranch[], visit: (person: GraphBranch) => void): void {
+  for (const person of people) {
+    visit(person);
+    walkBranches(person.dotted, visit);
+  }
 }
 
 function layoutLink(

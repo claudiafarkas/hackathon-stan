@@ -2,9 +2,10 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
+import { realizeConnection } from "@/app/actions/connections";
 import { ConnectionVisibility } from "@/components/connection-visibility";
 import { DeleteMiniNetwork, MiniNetworkMembership } from "@/components/mini-networks";
-import { textButton } from "@/components/ui";
+import { primaryButton, textButton } from "@/components/ui";
 import type { LaidOutEdge, LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
 
 const MIN_ZOOM = 0.45;
@@ -425,7 +426,7 @@ export function GraphCanvas({
                 fill={
                   node.role === "hub"
                     ? node.color
-                    : node.role === "dotted" || node.role === "pending" || node.role === "viewer" || node.role === "member"
+                    : hollowNode(node)
                       ? "#ffffff"
                       : node.color
                 }
@@ -626,6 +627,18 @@ function ProfileBubble({
         </dl>
       )}
       <p className="mt-3 text-sm leading-5 text-muted">{node.summary}</p>
+      {node.personId && node.degree > 1 && node.linkKind === "potential" ? (
+        <form action={realizeConnection} className="mt-4">
+          <input type="hidden" name="otherUserId" value={node.personId} />
+          <input type="hidden" name="returnTo" value="/" />
+          <button type="submit" className={primaryButton}>
+            Make this a real connection
+          </button>
+          <p className="mt-2 text-xs leading-5 text-muted">
+            They stay on this path. Their connections open one step further.
+          </p>
+        </form>
+      ) : null}
       {node.role === "solid" && node.personId ? (
         <ConnectionVisibility
           otherUserId={node.personId}
@@ -697,31 +710,15 @@ function pathToYou(scene: LaidOutGraph, id: string): { nodes: Set<string>; edges
   if (!node) return null;
   const nodes = new Set<string>([id]);
   const edges = new Set<string>();
-  const viewer = scene.nodes.find((item) => item.role === "viewer");
-  if (viewer) nodes.add(viewer.id);
-
-  if (node.role === "dotted") {
-    for (const edge of scene.edges) {
-      if (edge.kind !== "dotted" || (edge.toId !== id && edge.fromId !== id)) continue;
-      edges.add(edgeKey(edge));
-      const parentId = edge.toId === id ? edge.fromId : edge.toId;
-      nodes.add(parentId);
-      const bridge = scene.edges.find(
-        (item) =>
-          item.kind === "solid" &&
-          ((item.fromId === parentId && item.toId === viewer?.id) ||
-            (item.toId === parentId && item.fromId === viewer?.id)),
-      );
-      if (bridge) edges.add(edgeKey(bridge));
-    }
-    return { nodes, edges };
-  }
-
-  for (const edge of scene.edges) {
-    if (edge.fromId !== id && edge.toId !== id) continue;
+  let current = id;
+  for (let step = 0; step < 8; step += 1) {
+    const here = scene.nodes.find((item) => item.id === current);
+    if (!here || here.role === "viewer") break;
+    const edge = scene.edges.find((item) => item.toId === current);
+    if (!edge) break;
     edges.add(edgeKey(edge));
     nodes.add(edge.fromId);
-    nodes.add(edge.toId);
+    current = edge.fromId;
   }
   return { nodes, edges };
 }
@@ -747,11 +744,16 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
   const to = scene.nodes.find((node) => node.id === edge.toId);
   if (!from || !to) return null;
   if (edge.kind === "network") return to.networkName ? `${to.name} · ${to.networkName}` : to.name;
-  const kind =
-    edge.kind === "dotted" ? "2 apart" : edge.kind === "pending" ? "Not connected yet" : separationPhrase(scene, to.role === "viewer" ? from : to);
+  const further = to.degree >= from.degree ? to : from;
+  const kind = edge.kind === "pending" ? "Not connected yet" : separationPhrase(scene, further);
   return to.eventName
     ? `${from.name} — ${to.name} · ${kind} · ${to.eventName}`
     : `${from.name} — ${to.name} · ${kind}`;
+}
+
+function hollowNode(node: LaidOutNode): boolean {
+  if (node.role === "viewer" || node.role === "pending" || node.role === "member") return true;
+  return node.linkKind === "potential";
 }
 
 function roleLabel(node: LaidOutNode): string {
@@ -759,21 +761,23 @@ function roleLabel(node: LaidOutNode): string {
   if (node.role === "member") return node.networkName ? `In ${node.networkName}` : "Mini network";
   if (node.role === "viewer" || node.linkKind === "you") return "You";
   if (node.role === "pending" || node.linkKind === "pending") return "Not connected yet";
-  if (node.role === "dotted") return "2 apart";
-  if (node.private && node.closeFriend) return "1 apart · Close friend";
-  if (node.private) return "1 apart · Private";
-  if (node.closeFriend) return "1 apart · Close friend";
-  return "1 apart";
+  const apart = `${Math.max(node.degree, 1)} apart`;
+  if (node.linkKind === "potential") return apart;
+  if (node.degree > 1) return `${apart} · Real`;
+  if (node.private && node.closeFriend) return `${apart} · Close friend`;
+  if (node.private) return `${apart} · Private`;
+  if (node.closeFriend) return `${apart} · Close friend`;
+  return apart;
 }
 
 function separationPhrase(scene: LaidOutGraph, node: LaidOutNode): string {
-  if (node.role !== "dotted") return roleLabel(node);
+  const label = roleLabel(node);
+  if (node.degree <= 1) return label;
   const names = scene.edges
-    .filter((edge) => edge.kind === "dotted" && (edge.toId === node.id || edge.fromId === node.id))
-    .map((edge) => (edge.toId === node.id ? edge.fromId : edge.toId))
-    .map((id) => scene.nodes.find((item) => item.id === id)?.name)
+    .filter((edge) => edge.toId === node.id)
+    .map((edge) => scene.nodes.find((item) => item.id === edge.fromId)?.name)
     .filter((name): name is string => Boolean(name));
-  return names.length > 0 ? `2 apart, through ${names.join(" and ")}` : "2 apart";
+  return names.length > 0 ? `${label}, through ${names.join(" and ")}` : label;
 }
 
 function edgeWeight(edge: LaidOutEdge, scene: LaidOutGraph): number {

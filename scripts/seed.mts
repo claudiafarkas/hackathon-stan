@@ -9,7 +9,7 @@ try {
   if (result === "present") {
     console.log("Demo seed already present. Connections were left in place.");
   } else {
-    console.log("Seeded the demo Supabase project. Sarah is not connected to John.");
+    console.log("Seeded the demo Supabase project.");
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

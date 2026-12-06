@@ -18,13 +18,15 @@ export type LayoutPerson = {
   linkKind: LayoutLinkKind;
 };
 
+export type LayoutBranch = LayoutPerson & {
+  degree: number;
+  real: boolean;
+  dotted: LayoutBranch[];
+};
+
 export type LayoutGraph = {
   viewer: LayoutPerson;
-  solids: Array<
-    LayoutPerson & {
-      dotted: LayoutPerson[];
-    }
-  >;
+  solids: LayoutBranch[];
   pending: LayoutPerson[];
 };
 
@@ -75,6 +77,7 @@ export type LaidOutNode = {
   personId: string | null;
   networkId: string | null;
   networkName: string | null;
+  degree: number;
   summary: string;
   x: number;
   y: number;
@@ -112,45 +115,20 @@ export function layoutPersonalGraph(graph: LayoutGraph): LaidOutGraph {
   const nodes: LaidOutNode[] = [];
   const edges: LaidOutEdge[] = [];
   const byId = new Map<string, LaidOutNode>();
-  const via = new Map<string, string[]>();
 
   const viewerPoint = project({ x: 0, y: 0, z: 0.08 });
-  const viewer = placeNode(graph.viewer, "viewer", viewerPoint, "");
+  const viewer = placeNode(graph.viewer, "viewer", viewerPoint, "", 0);
   nodes.push(viewer);
   byId.set(viewer.id, viewer);
 
   const count = graph.solids.length;
   graph.solids.forEach((solid, index) => {
     const direction = solidDirection(index, count);
-    const solidPoint = project(direction);
-    const solidNode = placeNode(solid, "solid", solidPoint, "");
+    const solidNode = placeNode(solid, "solid", project(direction), branchSummary(solid, null), solid.degree);
     nodes.push(solidNode);
     byId.set(solidNode.id, solidNode);
     edges.push(link("solid", viewer, solidNode, solid.color, !solid.viewerPublic));
-
-    const fresh = solid.dotted.filter((person) => !byId.has(person.id));
-    const basis = tangentBasis(direction);
-    fresh.forEach((person, dotIndex) => {
-      const along = (dotIndex - (fresh.length - 1) / 2) * 0.62;
-      const lift = ((dotIndex % 2 === 0 ? 1 : -1) * Math.abs(along)) * 0.28;
-      const position = add(
-        scale(direction, 1.48),
-        scale(basis.tangent, along),
-        scale(basis.bitangent, lift),
-      );
-      const dotted = placeNode(person, "dotted", project(position), "");
-      nodes.push(dotted);
-      byId.set(dotted.id, dotted);
-    });
-
-    for (const person of solid.dotted) {
-      const target = byId.get(person.id);
-      if (!target) continue;
-      const parents = via.get(person.id) ?? [];
-      parents.push(solid.name);
-      via.set(person.id, parents);
-      edges.push(link("dotted", solidNode, target, person.color));
-    }
+    placeFurther(solid.dotted, solidNode, direction, nodes, edges, byId);
   });
 
   graph.pending.forEach((person, index) => {
@@ -164,6 +142,7 @@ export function layoutPersonalGraph(graph: LayoutGraph): LaidOutGraph {
       "pending",
       project(scale(direction, 1.05)),
       "Waiting to confirm.",
+      1,
     );
     nodes.push(node);
     byId.set(node.id, node);
@@ -175,33 +154,6 @@ export function layoutPersonalGraph(graph: LayoutGraph): LaidOutGraph {
     confirmedNames.length === 0
       ? "No confirmed connections yet."
       : `Confirmed with ${joinNames(confirmedNames)}.`;
-
-  for (const solid of graph.solids) {
-    const node = byId.get(solid.id);
-    if (!node) continue;
-    const dottedNames = solid.dotted
-      .map((person) => byId.get(person.id)?.name)
-      .filter((name): name is string => Boolean(name));
-    node.summary =
-      dottedNames.length === 0
-        ? "Confirmed with you."
-        : `Confirmed with you. Most recently connected with ${joinNames(dottedNames)}.`;
-  }
-
-  for (const [id, names] of via) {
-    const node = byId.get(id);
-    if (!node) continue;
-    node.summary = `Most recently connected with ${joinNames(names)}.`;
-  }
-
-  for (const person of graph.pending) {
-    const node = byId.get(person.id);
-    if (!node || node.role !== "dotted") continue;
-    const through = via.get(person.id);
-    node.summary = through
-      ? `Potential connection. Most recently connected with ${joinNames(through)}.`
-      : "Potential connection.";
-  }
 
   separate(nodes);
   anchorLabels(nodes);
@@ -229,6 +181,50 @@ export function withMiniNetworks(scene: LaidOutGraph, networks: MiniNetworkInput
       memberIds: network.members.map((member) => member.id),
     })),
   };
+}
+
+function placeFurther(
+  people: LayoutBranch[],
+  parent: LaidOutNode,
+  parentDir: Vec3,
+  nodes: LaidOutNode[],
+  edges: LaidOutEdge[],
+  byId: Map<string, LaidOutNode>,
+) {
+  const fresh = people.filter((person) => !byId.has(person.id));
+  const basis = tangentBasis(parentDir);
+  fresh.forEach((person, index) => {
+    const along = (index - (fresh.length - 1) / 2) * (0.62 / Math.max(1, person.degree - 1));
+    const lift = (index % 2 === 0 ? 1 : -1) * Math.abs(along) * 0.28;
+    const distance = 1 + (person.degree - 1) * 0.55;
+    const position = add(scale(parentDir, distance), scale(basis.tangent, along), scale(basis.bitangent, lift));
+    const node = placeNode(
+      person,
+      "dotted",
+      project(position),
+      branchSummary(person, parent.name),
+      person.degree,
+    );
+    nodes.push(node);
+    byId.set(node.id, node);
+    edges.push(link(person.real ? "solid" : "dotted", parent, node, person.color));
+    placeFurther(person.dotted, node, normalize(position), nodes, edges, byId);
+  });
+}
+
+function branchSummary(person: LayoutBranch, parentName: string | null): string {
+  const further = person.dotted.map((child) => child.name);
+  if (person.degree <= 1) {
+    return further.length === 0
+      ? "Confirmed with you."
+      : `Confirmed with you. Further along: ${joinNames(further)}.`;
+  }
+  const through = parentName ? ` through ${parentName}` : "";
+  if (person.real) {
+    const opened = further.length === 0 ? "" : ` Further along: ${joinNames(further)}.`;
+    return `A real connection, still ${person.degree} apart${through}.${opened}`;
+  }
+  return `Not connected yet. ${person.degree} apart${through}.`;
 }
 
 function separate(nodes: LaidOutNode[]) {
@@ -318,6 +314,7 @@ function placeNode(
   role: GraphRole,
   point: { x: number; y: number; z: number; scale: number },
   summary: string,
+  degree: number,
 ): LaidOutNode {
   const labelOnRight = point.x >= -8;
   return {
@@ -337,6 +334,7 @@ function placeNode(
     personId: person.id,
     networkId: null,
     networkName: null,
+    degree,
     summary,
     x: point.x,
     y: point.y,

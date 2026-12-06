@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   acceptConnection as acceptConnectionRow,
+  confirmReachedPair,
   declineConnection as declineConnectionRow,
   requestConnection as requestConnectionRow,
   setViewerConnectionFlag,
 } from "@/lib/db";
+import { findGraphBranch, getPersonalGraph } from "@/lib/graph";
 import { isProfileUserId } from "@/lib/profile-link";
 import { getCurrentUser } from "@/lib/session";
 
@@ -48,6 +50,28 @@ export async function acceptConnection(formData: FormData) {
   }
 
   if (result !== "ok") redirect(withError(returnTo, result === "missing" ? "missing" : result));
+  finish(returnTo, otherId);
+}
+
+export async function realizeConnection(formData: FormData) {
+  const otherId = String(formData.get("otherUserId") ?? "");
+  const returnTo = safeReturnTo(formData.get("returnTo"), "/");
+  const user = await getCurrentUser();
+  if (!user) redirect(withError(returnTo, "signin"));
+  if (!isProfileUserId(otherId)) redirect(withError(returnTo, "missing"));
+
+  let result: "ok" | "missing" | "self" | "save" = "missing";
+  try {
+    const graph = await getPersonalGraph(user.id);
+    const branch = graph ? findGraphBranch(graph, otherId) : null;
+    if (branch && !branch.real && branch.degree >= 2) {
+      result = await confirmReachedPair(user.id, otherId);
+    }
+  } catch {
+    result = "save";
+  }
+
+  if (result !== "ok") redirect(withError(returnTo, result === "self" ? "self" : result));
   finish(returnTo, otherId);
 }
 

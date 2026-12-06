@@ -459,6 +459,32 @@ export async function requestConnection(
   });
 }
 
+/** Confirm someone you already reached through another person. Stays private on both sides. */
+export async function confirmReachedPair(
+  actorId: string,
+  otherId: string,
+): Promise<"ok" | "missing" | "self"> {
+  if (actorId === otherId) return "self";
+  const pair = orderedPair(actorId, otherId);
+  if (!pair || !(await getUser(otherId))) return "missing";
+  const now = new Date().toISOString();
+  await execute(
+    `INSERT INTO connections (
+       id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at,
+       user_a_public, user_b_public, user_a_close, user_b_close
+     ) VALUES (
+       $1, $2, $3, $4, 'confirmed', NULL, $5, $5,
+       FALSE, FALSE, FALSE, FALSE
+     )
+     ON CONFLICT (user_a_id, user_b_id) DO UPDATE SET
+       status = 'confirmed',
+       confirmed_at = COALESCE(connections.confirmed_at, EXCLUDED.confirmed_at)
+     WHERE connections.status <> 'confirmed'`,
+    [`conn_${randomBytes(8).toString("hex")}`, pair[0], pair[1], actorId, now],
+  );
+  return "ok";
+}
+
 export async function acceptConnection(
   actorId: string,
   otherId: string,

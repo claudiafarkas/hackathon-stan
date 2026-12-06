@@ -270,7 +270,7 @@ function FilterControls({
         />
 
         <p className="text-xs leading-relaxed text-muted">
-          A solid line is one step away. A dashed line is two steps, through someone you've met. Arrow keys move between people.
+          A solid line is a real connection, kept on the path you came through. A dashed line is someone you could still reach. Arrow keys move between people.
         </p>
       </div>
 
@@ -445,8 +445,8 @@ function filterGraph(scene: LaidOutGraph, filters: Filters): LaidOutGraph {
   while (changed) {
     changed = false;
     for (const node of scene.nodes) {
-      if (!visible.has(node.id) || node.role !== "dotted") continue;
-      const parents = scene.edges.filter((edge) => edge.kind === "dotted" && edge.toId === node.id).map((edge) => edge.fromId);
+      if (!visible.has(node.id) || node.role === "viewer") continue;
+      const parents = scene.edges.filter((edge) => edge.toId === node.id).map((edge) => edge.fromId);
       if (parents.length > 0 && parents.every((parent) => !visible.has(parent))) {
         visible.delete(node.id);
         changed = true;
@@ -470,10 +470,14 @@ function applyQuery(scene: LaidOutGraph, visible: Set<string>, query: string) {
     if (!visible.has(node.id)) continue;
     if (node.role === "viewer" || node.name.toLowerCase().includes(needle)) matched.add(node.id);
   }
-  for (const node of scene.nodes) {
-    if (!matched.has(node.id) || node.role !== "dotted") continue;
+  let grew = true;
+  while (grew) {
+    grew = false;
     for (const edge of scene.edges) {
-      if (edge.kind === "dotted" && edge.toId === node.id && visible.has(edge.fromId)) matched.add(edge.fromId);
+      if (matched.has(edge.toId) && visible.has(edge.fromId) && !matched.has(edge.fromId)) {
+        matched.add(edge.fromId);
+        grew = true;
+      }
     }
   }
   for (const id of [...visible]) {
@@ -515,7 +519,7 @@ function countPeople(nodes: LaidOutNode[], match: (node: LaidOutNode) => boolean
 function keepNode(node: LaidOutNode, filters: Filters): boolean {
   if (node.role === "viewer") return true;
   if (filters.people === "close" && !node.closeFriend) return false;
-  if (filters.reach === "mine" && node.role === "dotted") return false;
+  if (filters.reach === "mine" && node.linkKind === "potential") return false;
   if (filters.hidePrivate && node.private) return false;
   if (node.eventId && filters.hiddenEvents.includes(node.eventId)) return false;
   return true;
