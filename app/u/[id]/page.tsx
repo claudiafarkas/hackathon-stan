@@ -79,6 +79,7 @@ export default async function UserProfilePage({
             events={events}
             connectionCount={counts?.connections ?? 0}
             reachableCount={counts?.reachable ?? 0}
+            canEdit={ownProfile}
             showStats={ownProfile}
             qrLabel={ownProfile ? "My LinkUp QR" : `${user.name}'s LinkUp QR`}
             profileUrl={url}

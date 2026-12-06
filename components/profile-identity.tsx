@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { AcceptedEvents, EventList } from "@/components/accepted-events";
+import { EditProfile } from "@/components/edit-profile";
 import { ProfileLinkActions } from "@/components/profile-link-actions";
 import { ProfileName } from "@/components/profile-name";
 import { primaryButton } from "@/components/ui";
@@ -16,6 +17,7 @@ export function ProfileIdentity({
   profileUrl,
   qrDataUrl,
   lede,
+  canEdit = false,
   canEditEvents = false,
   showAddEvent = false,
   requests,
@@ -32,6 +34,7 @@ export function ProfileIdentity({
   profileUrl: string;
   qrDataUrl: string;
   lede?: string;
+  canEdit?: boolean;
   canEditEvents?: boolean;
   showAddEvent?: boolean;
   requests?: ReactNode;
@@ -41,16 +44,24 @@ export function ProfileIdentity({
 }) {
   return (
     <div>
-      <div className="mt-2 flex items-start justify-between gap-3">
-        <ProfileName name={user.name} />
-        <div className="flex w-24 shrink-0 flex-col items-center">
-          <div data-profile-qr className="w-fit rounded-2xl border border-line bg-white p-1.5">
-            <img src={qrDataUrl} alt={qrLabel} width={60} height={60} className="h-[60px] w-[60px]" />
-          </div>
-          <p className="mt-1 text-center text-[10px] leading-snug text-muted">{qrLabel}</p>
+      {canEdit ? (
+        <div className="mt-2">
+          <EditProfile
+            name={user.name}
+            title={user.title}
+            industry={user.industry}
+            linkedin={user.linkedin_url}
+            heading={<ProfileName name={user.name} />}
+            qr={<ProfileQr qrDataUrl={qrDataUrl} qrLabel={qrLabel} />}
+          />
         </div>
-      </div>
-      {user.industry || user.title ? (
+      ) : (
+        <div className="mt-2 flex items-start justify-between gap-3">
+          <ProfileName name={user.name} />
+          <ProfileQr qrDataUrl={qrDataUrl} qrLabel={qrLabel} />
+        </div>
+      )}
+      {!canEdit && (user.industry || user.title) ? (
         <div className="mt-2 flex items-center justify-between gap-2">
           {user.industry ? <ProfileTag label="Industry" value={user.industry} /> : <span />}
           {user.title ? <ProfileTag label="Title" value={user.title} /> : null}
@@ -74,18 +85,22 @@ export function ProfileIdentity({
             </a>
           </dd>
         </div>
-        {user.linkedin_url ? (
+        {user.linkedin_url || canEdit ? (
           <div>
             <dt className="text-sm text-muted">LinkedIn</dt>
             <dd className="mt-0.5 text-sm">
-              <a
-                href={user.linkedin_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-blue underline-offset-4 hover:underline"
-              >
-                View LinkedIn
-              </a>
+              {user.linkedin_url ? (
+                <a
+                  href={user.linkedin_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue underline-offset-4 hover:underline"
+                >
+                  View LinkedIn
+                </a>
+              ) : (
+                <span className="text-muted">Not added yet</span>
+              )}
             </dd>
           </div>
         ) : null}
@@ -139,6 +154,17 @@ export function ProfileIdentity({
           )}
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function ProfileQr({ qrDataUrl, qrLabel }: { qrDataUrl: string; qrLabel: string }) {
+  return (
+    <div className="flex w-24 shrink-0 flex-col items-center">
+      <div data-profile-qr className="w-fit rounded-2xl border border-line bg-white p-1.5">
+        <img src={qrDataUrl} alt={qrLabel} width={60} height={60} className="h-[60px] w-[60px]" />
+      </div>
+      <p className="mt-1 text-center text-[10px] leading-snug text-muted">{qrLabel}</p>
     </div>
   );
 }

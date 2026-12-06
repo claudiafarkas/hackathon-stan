@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ensureAccountColumns, execute, queryOne } from "@/lib/db";
+import type { ProfileEdit } from "@/lib/profile-edit";
 
 export async function upsertGoogleUser(input: {
   id: string;
@@ -11,7 +12,7 @@ export async function upsertGoogleUser(input: {
   const row = await queryOne<{ privacy_accepted_at: string | null }>(
     `INSERT INTO users (id, name, email, linkedin_url, industry, title, created_at, privacy_accepted_at)
      VALUES ($1, $2, $3, NULL, NULL, NULL, $4, NULL)
-     ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, email = EXCLUDED.email
+     ON CONFLICT (id) DO UPDATE SET email = EXCLUDED.email
      RETURNING privacy_accepted_at`,
     [input.id, input.name, input.email, new Date().toISOString()],
   );
@@ -33,6 +34,16 @@ export async function acceptPrivacy(userId: string): Promise<void> {
     `UPDATE users SET privacy_accepted_at = $1 WHERE id = $2 AND privacy_accepted_at IS NULL`,
     [new Date().toISOString(), userId],
   );
+}
+
+export async function updateOwnProfile(userId: string, value: ProfileEdit): Promise<boolean> {
+  const count = await execute(
+    `UPDATE users
+     SET name = $1, linkedin_url = $2, industry = $3, title = $4
+     WHERE id = $5`,
+    [value.name, value.linkedin, value.industry, value.title, userId],
+  );
+  return count > 0;
 }
 
 export function googleDisplayName(email: string, metadata: Record<string, unknown> | undefined): string {

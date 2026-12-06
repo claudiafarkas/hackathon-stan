@@ -90,6 +90,7 @@ async function HomeContent({
           connectionCount={counts.connections}
           reachableCount={counts.reachable}
           showStats
+          canEdit
           qrLabel="My LinkUp QR"
           profileUrl={profileLink}
           qrDataUrl={qrDataUrl}
