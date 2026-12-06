@@ -757,6 +757,180 @@ async function insertEvent(sql: Queryable, event: ParsedEvent, createdAt: string
   return eventId;
 }
 
+const NETWORK_COLORS = ["#8a84b5", "#2f6d66", "#3d6d96", "#c46b8a", "#b08968"];
+
+export type MiniNetworkMember = {
+  id: string;
+  name: string;
+  email: string;
+  linkedin_url: string | null;
+  industry: string | null;
+  title: string | null;
+};
+
+export type MiniNetwork = {
+  id: string;
+  name: string;
+  color: string;
+  members: MiniNetworkMember[];
+};
+
+let miniNetworksReady: Promise<void> | null = null;
+
+function ensureMiniNetworks(): Promise<void> {
+  if (!miniNetworksReady) {
+    miniNetworksReady = (async () => {
+      await execute(
+        `CREATE TABLE IF NOT EXISTS mini_networks (
+          id TEXT PRIMARY KEY,
+          owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          name TEXT NOT NULL,
+          color TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        )`,
+      );
+      await execute(
+        `CREATE TABLE IF NOT EXISTS mini_network_members (
+          network_id TEXT NOT NULL REFERENCES mini_networks(id) ON DELETE CASCADE,
+          user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          created_at TEXT NOT NULL,
+          PRIMARY KEY (network_id, user_id)
+        )`,
+      );
+    })().catch((error: unknown) => {
+      miniNetworksReady = null;
+      throw error;
+    });
+  }
+  return miniNetworksReady;
+}
+
+export async function listMiniNetworks(ownerId: string): Promise<MiniNetwork[]> {
+  await ensureMiniNetworks();
+  const networks = await query<{ id: string; name: string; color: string }>(
+    `SELECT id, name, color
+     FROM mini_networks
+     WHERE owner_id = $1
+     ORDER BY created_at ASC, id ASC`,
+    [ownerId],
+  );
+  const members = await query<MiniNetworkMember & { network_id: string }>(
+    `SELECT m.network_id, u.id, u.name, u.email, u.linkedin_url, u.industry, u.title
+     FROM mini_network_members m
+     JOIN mini_networks n ON n.id = m.network_id
+     JOIN users u ON u.id = m.user_id
+     WHERE n.owner_id = $1
+     ORDER BY m.created_at ASC, u.name ASC`,
+    [ownerId],
+  );
+  const byNetwork = new Map<string, MiniNetworkMember[]>();
+  for (const member of members) {
+    const list = byNetwork.get(member.network_id) ?? [];
+    list.push({
+      id: member.id,
+      name: member.name,
+      email: member.email,
+      linkedin_url: member.linkedin_url,
+      industry: member.industry,
+      title: member.title,
+    });
+    byNetwork.set(member.network_id, list);
+  }
+  return networks.map((network) => ({
+    ...network,
+    members: byNetwork.get(network.id) ?? [],
+  }));
+}
+
+export async function createMiniNetwork(
+  ownerId: string,
+  rawName: string,
+  memberId?: string,
+): Promise<{ ok: true; id: string } | { ok: false; error: "name" | "duplicate" | "self" | "missing" }> {
+  const name = rawName.trim().replace(/\s+/g, " ");
+  if (name.length < 1 || name.length > 32) return { ok: false, error: "name" };
+  await ensureMiniNetworks();
+  return transaction(async (sql) => {
+    const existing = await queryOne(
+      `SELECT 1 AS ok FROM mini_networks WHERE owner_id = $1 AND lower(name) = lower($2)`,
+      [ownerId, name],
+      sql,
+    );
+    if (existing) return { ok: false, error: "duplicate" };
+    if (memberId) {
+      if (memberId === ownerId) return { ok: false, error: "self" };
+      const person = await queryOne(`SELECT 1 AS ok FROM users WHERE id = $1`, [memberId], sql);
+      if (!person) return { ok: false, error: "missing" };
+    }
+    const count = await queryOne<{ total: number }>(
+      `SELECT COUNT(*)::int AS total FROM mini_networks WHERE owner_id = $1`,
+      [ownerId],
+      sql,
+    );
+    const id = `net_${randomBytes(8).toString("hex")}`;
+    const color = NETWORK_COLORS[(count?.total ?? 0) % NETWORK_COLORS.length] ?? NETWORK_COLORS[0];
+    await execute(
+      `INSERT INTO mini_networks (id, owner_id, name, color, created_at)
+       VALUES ($1, $2, $3, $4, $5)`,
+      [id, ownerId, name, color, new Date().toISOString()],
+      sql,
+    );
+    if (memberId) {
+      await execute(
+        `INSERT INTO mini_network_members (network_id, user_id, created_at) VALUES ($1, $2, $3)`,
+        [id, memberId, new Date().toISOString()],
+        sql,
+      );
+    }
+    return { ok: true, id };
+  });
+}
+
+export async function setMiniNetworkMember(
+  ownerId: string,
+  networkId: string,
+  userId: string,
+  include: boolean,
+): Promise<"ok" | "missing" | "self"> {
+  if (userId === ownerId) return "self";
+  await ensureMiniNetworks();
+  return transaction(async (sql) => {
+    const network = await queryOne(
+      `SELECT 1 AS ok FROM mini_networks WHERE id = $1 AND owner_id = $2`,
+      [networkId, ownerId],
+      sql,
+    );
+    if (!network) return "missing";
+    const person = await queryOne(`SELECT 1 AS ok FROM users WHERE id = $1`, [userId], sql);
+    if (!person) return "missing";
+    if (include) {
+      await execute(
+        `INSERT INTO mini_network_members (network_id, user_id, created_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (network_id, user_id) DO NOTHING`,
+        [networkId, userId, new Date().toISOString()],
+        sql,
+      );
+    } else {
+      await execute(
+        `DELETE FROM mini_network_members WHERE network_id = $1 AND user_id = $2`,
+        [networkId, userId],
+        sql,
+      );
+    }
+    return "ok";
+  });
+}
+
+export async function deleteMiniNetwork(ownerId: string, networkId: string): Promise<"ok" | "missing"> {
+  await ensureMiniNetworks();
+  const count = await execute(
+    `DELETE FROM mini_networks WHERE id = $1 AND owner_id = $2`,
+    [networkId, ownerId],
+  );
+  return count > 0 ? "ok" : "missing";
+}
+
 async function newEventId(sql: Queryable, event: ParsedEvent): Promise<string> {
   const identity =
     (event.luma_url && (canonicalLumaUrl(event.luma_url) ?? event.luma_url)) ||

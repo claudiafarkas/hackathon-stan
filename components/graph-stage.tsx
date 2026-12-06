@@ -3,6 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ConnectionGraph } from "@/components/connection-graph";
+import { NewMiniNetwork } from "@/components/mini-networks";
 import { formatEventTime } from "@/lib/format";
 import type { GraphLegendEvent, GraphTableRow } from "@/lib/graph-types";
 import type { LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
@@ -14,6 +15,7 @@ type Filters = {
   reach: Reach;
   people: People;
   hiddenEvents: string[];
+  hiddenNetworks: string[];
   hidePrivate: boolean;
 };
 
@@ -21,6 +23,7 @@ const DEFAULT_FILTERS: Filters = {
   reach: "through",
   people: "everyone",
   hiddenEvents: [],
+  hiddenNetworks: [],
   hidePrivate: false,
 };
 
@@ -42,9 +45,15 @@ export function GraphStage({
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [sheetOpen, setSheetOpen] = useState(false);
   const filtered = filterGraph(scene, filters);
-  const total = scene.nodes.filter((node) => node.role !== "viewer").length;
-  const shown = filtered.nodes.filter((node) => node.role !== "viewer").length;
-  const visibleIds = new Set(filtered.nodes.map((node) => node.id));
+  const totalPeople = peopleIn(scene.nodes);
+  const shownPeople = peopleIn(filtered.nodes);
+  const total = totalPeople.size;
+  const shown = [...shownPeople].filter((id) => totalPeople.has(id)).length;
+  const visibleIds = new Set(
+    filtered.nodes
+      .filter((node) => node.personId && node.role !== "hub" && node.role !== "member")
+      .map((node) => node.personId as string),
+  );
   const visibleRows = rows.filter((row) => visibleIds.has(row.personId));
   const chips = eventChips(scene, events);
   const hasPrivate = scene.nodes.some((node) => node.private);
@@ -56,6 +65,7 @@ export function GraphStage({
     connectError,
     filters,
     chips,
+    networks: scene.networks,
     hasPrivate,
     shown,
     total,
@@ -126,6 +136,7 @@ function FilterControls({
   connectError,
   filters,
   chips,
+  networks,
   hasPrivate,
   shown,
   total,
@@ -138,6 +149,7 @@ function FilterControls({
   connectError?: string;
   filters: Filters;
   chips: GraphLegendEvent[];
+  networks: LaidOutGraph["networks"];
   hasPrivate: boolean;
   shown: number;
   total: number;
@@ -233,6 +245,42 @@ function FilterControls({
             </button>
           ) : null}
         </div>
+      </fieldset>
+
+      <fieldset className="min-w-0 border-0 p-0">
+        <legend className="text-xs text-muted">Mini networks</legend>
+        {networks.length > 0 ? (
+          <div className="mt-2 flex flex-wrap gap-2">
+            {networks.map((network) => {
+              const on = !filters.hiddenNetworks.includes(network.id);
+              return (
+                <button
+                  key={network.id}
+                  type="button"
+                  aria-pressed={on}
+                  onClick={() =>
+                    onChange({
+                      ...filters,
+                      hiddenNetworks: on
+                        ? [...filters.hiddenNetworks, network.id]
+                        : filters.hiddenNetworks.filter((id) => id !== network.id),
+                    })
+                  }
+                  className={`inline-flex h-10 items-center gap-2 rounded-full border px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
+                    on ? "border-transparent text-ink shadow-[0_4px_14px_rgba(90,70,120,0.08)]" : "border-line bg-white/40 text-muted"
+                  }`}
+                  style={on ? { backgroundColor: tint(network.color) } : undefined}
+                >
+                  <span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: network.color, opacity: on ? 1 : 0.45 }} />
+                  {network.name}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <p className="mt-2 text-sm text-muted">None yet.</p>
+        )}
+        <NewMiniNetwork />
       </fieldset>
 
       <div className="border-t border-line/80 pt-4">
@@ -386,10 +434,21 @@ function filterGraph(scene: LaidOutGraph, filters: Filters): LaidOutGraph {
     nodes: scene.nodes.filter((node) => visible.has(node.id)),
     edges: scene.edges.filter((edge) => visible.has(edge.fromId) && visible.has(edge.toId)),
     viewBox: scene.viewBox,
+    networks: scene.networks,
   };
 }
 
+function peopleIn(nodes: LaidOutNode[]): Set<string> {
+  const ids = new Set<string>();
+  for (const node of nodes) {
+    if (!node.personId || node.role === "viewer" || node.role === "hub") continue;
+    ids.add(node.personId);
+  }
+  return ids;
+}
+
 function keepNode(node: LaidOutNode, filters: Filters): boolean {
+  if (node.networkId) return !filters.hiddenNetworks.includes(node.networkId);
   if (node.role === "viewer") return true;
   if (filters.people === "close" && !node.closeFriend) return false;
   if (filters.reach === "mine" && node.role === "dotted") return false;
@@ -404,7 +463,9 @@ function sameFilters(a: Filters, b: Filters): boolean {
     a.people === b.people &&
     a.hidePrivate === b.hidePrivate &&
     a.hiddenEvents.length === b.hiddenEvents.length &&
-    a.hiddenEvents.every((id) => b.hiddenEvents.includes(id))
+    a.hiddenEvents.every((id) => b.hiddenEvents.includes(id)) &&
+    a.hiddenNetworks.length === b.hiddenNetworks.length &&
+    a.hiddenNetworks.every((id) => b.hiddenNetworks.includes(id))
   );
 }
 

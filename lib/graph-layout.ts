@@ -33,7 +33,30 @@ const CAMERA = 3.5;
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 const BOUNDS_PAD = 36;
 
-export type GraphRole = "viewer" | "solid" | "dotted" | "pending";
+export type GraphRole = "viewer" | "solid" | "dotted" | "pending" | "hub" | "member";
+
+export type MiniNetworkPerson = {
+  id: string;
+  name: string;
+  email: string;
+  linkedin_url: string | null;
+  industry: string | null;
+  title: string | null;
+};
+
+export type MiniNetworkInput = {
+  id: string;
+  name: string;
+  color: string;
+  members: MiniNetworkPerson[];
+};
+
+export type GraphNetwork = {
+  id: string;
+  name: string;
+  color: string;
+  memberIds: string[];
+};
 
 export type LaidOutNode = {
   id: string;
@@ -49,6 +72,9 @@ export type LaidOutNode = {
   eventId: string | null;
   closeFriend: boolean;
   private: boolean;
+  personId: string | null;
+  networkId: string | null;
+  networkName: string | null;
   summary: string;
   x: number;
   y: number;
@@ -63,7 +89,7 @@ export type LaidOutNode = {
 export type LaidOutEdge = {
   fromId: string;
   toId: string;
-  kind: "solid" | "dotted" | "pending";
+  kind: "solid" | "dotted" | "pending" | "network";
   color: string;
   x1: number;
   y1: number;
@@ -77,6 +103,7 @@ export type LaidOutGraph = {
   nodes: LaidOutNode[];
   edges: LaidOutEdge[];
   viewBox: string;
+  networks: GraphNetwork[];
 };
 
 type Vec3 = { x: number; y: number; z: number };
@@ -189,7 +216,109 @@ export function layoutPersonalGraph(graph: LayoutGraph): LaidOutGraph {
   }
 
   nodes.sort((left, right) => left.z - right.z || left.id.localeCompare(right.id));
-  return { nodes, edges, viewBox: viewBoxFor(nodes) };
+  return { nodes, edges, viewBox: viewBoxFor(nodes), networks: [] };
+}
+
+export function withMiniNetworks(scene: LaidOutGraph, networks: MiniNetworkInput[]): LaidOutGraph {
+  const listed = networks.map((network) => ({
+    id: network.id,
+    name: network.name,
+    color: network.color,
+    memberIds: network.members.map((member) => member.id),
+  }));
+  if (networks.length === 0) return { ...scene, networks: listed };
+
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const node of scene.nodes) {
+    minX = Math.min(minX, node.x);
+    maxX = Math.max(maxX, node.x);
+    minY = Math.min(minY, node.y);
+    maxY = Math.max(maxY, node.y);
+  }
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  const span = Math.max(maxX - minX, maxY - minY, 220);
+  const orbit = span / 2 + 230;
+  const nodes = [...scene.nodes];
+  const edges = [...scene.edges];
+
+  networks.forEach((network, index) => {
+    const angle = -Math.PI / 2 + (index * 2 * Math.PI) / networks.length;
+    const hubX = round(cx + Math.cos(angle) * orbit);
+    const hubY = round(cy + Math.sin(angle) * orbit * 0.78);
+    const hub = clusterNode({
+      id: `hub:${network.id}`,
+      personId: null,
+      name: network.name,
+      email: "",
+      linkedin_url: null,
+      industry: null,
+      title: null,
+      role: "hub",
+      color: network.color,
+      networkId: network.id,
+      networkName: network.name,
+      summary:
+        network.members.length === 0
+          ? "No one in this network yet."
+          : `${network.members.length === 1 ? "1 person" : `${network.members.length} people`} in this network.`,
+      x: hubX,
+      y: hubY,
+      radius: 8,
+    });
+    hub.labelX = hub.x;
+    hub.labelY = round(hub.y + hub.radius + 14);
+    hub.labelAnchor = "middle";
+    nodes.push(hub);
+
+    network.members.forEach((member, memberIndex) => {
+      const memberAngle =
+        network.members.length === 1
+          ? Math.PI / 2
+          : -Math.PI / 2 + (memberIndex * 2 * Math.PI) / network.members.length;
+      const node = clusterNode({
+        id: `net:${network.id}:${member.id}`,
+        personId: member.id,
+        name: member.name,
+        email: member.email,
+        linkedin_url: member.linkedin_url,
+        industry: member.industry,
+        title: member.title,
+        role: "member",
+        color: network.color,
+        networkId: network.id,
+        networkName: network.name,
+        summary: `In ${network.name}.`,
+        x: round(hubX + Math.cos(memberAngle) * 62),
+        y: round(hubY + Math.sin(memberAngle) * 62),
+        radius: 4.8,
+      });
+      const dx = node.x - hubX;
+      const dy = node.y - hubY;
+      const len = Math.hypot(dx, dy) || 1;
+      node.labelX = round(node.x + (dx / len) * (node.radius + 10));
+      node.labelY = round(node.y + (dy / len) * (node.radius + 10));
+      node.labelAnchor = dx >= 0 ? "start" : "end";
+      nodes.push(node);
+      edges.push({
+        fromId: hub.id,
+        toId: node.id,
+        kind: "network",
+        color: network.color,
+        x1: hub.x,
+        y1: hub.y,
+        x2: node.x,
+        y2: node.y,
+        opacity: 0.72,
+        shaded: false,
+      });
+    });
+  });
+
+  return { nodes, edges, viewBox: viewBoxFor(nodes), networks: listed };
 }
 
 function separate(nodes: LaidOutNode[]) {
@@ -295,6 +424,9 @@ function placeNode(
     eventId: person.eventId,
     closeFriend: person.viewerClose,
     private: role === "solid" && !person.viewerPublic,
+    personId: person.id,
+    networkId: null,
+    networkName: null,
     summary,
     x: point.x,
     y: point.y,
@@ -331,6 +463,52 @@ function link(
     y2: to.y,
     opacity: round(opacity),
     shaded,
+  };
+}
+
+function clusterNode(input: {
+  id: string;
+  personId: string | null;
+  name: string;
+  email: string;
+  linkedin_url: string | null;
+  industry: string | null;
+  title: string | null;
+  role: "hub" | "member";
+  color: string;
+  networkId: string;
+  networkName: string;
+  summary: string;
+  x: number;
+  y: number;
+  radius: number;
+}): LaidOutNode {
+  return {
+    id: input.id,
+    personId: input.personId,
+    name: input.name,
+    email: input.email,
+    linkedin_url: input.linkedin_url,
+    industry: input.industry,
+    title: input.title,
+    role: input.role,
+    linkKind: "confirmed",
+    color: input.color,
+    eventName: null,
+    eventId: null,
+    closeFriend: false,
+    private: false,
+    networkId: input.networkId,
+    networkName: input.networkName,
+    summary: input.summary,
+    x: input.x,
+    y: input.y,
+    z: 0.2,
+    scale: 1,
+    radius: input.radius,
+    labelX: input.x,
+    labelY: input.y,
+    labelAnchor: "middle",
   };
 }
 

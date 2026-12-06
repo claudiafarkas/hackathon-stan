@@ -6,7 +6,7 @@ import { GraphWorkspace } from "@/components/graph-workspace";
 import { HomeScreen } from "@/components/home-screen";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { WelcomeGate } from "@/components/welcome-screen";
-import { getAcceptedEvents, getSwitcherUsers, listConnectionsFor } from "@/lib/db";
+import { getAcceptedEvents, getSwitcherUsers, listConnectionsFor, listMiniNetworks } from "@/lib/db";
 import {
   getPersonalGraph,
   graphCounts,
@@ -14,7 +14,7 @@ import {
   graphTableRows,
   toLayoutGraph,
 } from "@/lib/graph";
-import { layoutPersonalGraph } from "@/lib/graph-layout";
+import { layoutPersonalGraph, withMiniNetworks } from "@/lib/graph-layout";
 import { getPublicOrigin, profileUrl } from "@/lib/origin";
 import { profileQrDataUrl } from "@/lib/qr";
 import { getCurrentUser } from "@/lib/session";
@@ -63,13 +63,14 @@ async function HomeContent({
   const view = viewParam === "table" ? "table" : "graph";
   const name = currentUser?.name;
   const connectMessage = connectionErrorMessage(connectError);
-  const [connections, events, graph] = currentUser
+  const [connections, events, graph, networks] = currentUser
     ? await Promise.all([
         listConnectionsFor(currentUser.id),
         getAcceptedEvents(currentUser.id),
         getPersonalGraph(currentUser.id, currentUser),
+        listMiniNetworks(currentUser.id),
       ])
-    : [[], [], null];
+    : [[], [], null, []];
   const tableRows = graph ? graphTableRows(graph) : [];
   const counts = graph ? graphCounts(graph) : { connections: 0, reachable: 0 };
   const incoming = connections.filter(
@@ -141,7 +142,7 @@ async function HomeContent({
     <GraphWorkspace
       view={view}
       name={name}
-      scene={layoutPersonalGraph(toLayoutGraph(graph))}
+      scene={withMiniNetworks(layoutPersonalGraph(toLayoutGraph(graph)), networks)}
       rows={tableRows}
       events={graphLegendEvents(graph)}
       connectError={connectError}

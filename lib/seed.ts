@@ -49,6 +49,19 @@ const STATEMENTS = [
   `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_b_public BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_a_close BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_b_close BOOLEAN NOT NULL DEFAULT FALSE`,
+  `CREATE TABLE IF NOT EXISTS mini_networks (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS mini_network_members (
+    network_id TEXT NOT NULL REFERENCES mini_networks(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (network_id, user_id)
+  )`,
 ];
 
 export async function migrate(): Promise<void> {
@@ -82,6 +95,8 @@ export async function resetToSeed(): Promise<void> {
   }
   await migrate();
   await transaction(async (sql) => {
+    await execute(`DELETE FROM mini_network_members`, [], sql);
+    await execute(`DELETE FROM mini_networks`, [], sql);
     await execute(`DELETE FROM connections`, [], sql);
     await execute(`DELETE FROM participations`, [], sql);
     await execute(`DELETE FROM events`, [], sql);

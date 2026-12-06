@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import { ConnectionVisibility } from "@/components/connection-visibility";
+import { DeleteMiniNetwork, MiniNetworkMembership } from "@/components/mini-networks";
 import { textButton } from "@/components/ui";
 import type { LaidOutEdge, LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
 
@@ -142,7 +143,8 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
     const frameBox = frame.getBoundingClientRect();
     const dotBox = dot.getBoundingClientRect();
     const width = Math.min(272, frameBox.width - 16);
-    const height = Math.min(selected.role === "solid" ? 420 : 280, frameBox.height - 16);
+    const wanted = selected.role === "hub" ? 260 : selected.role === "viewer" ? 280 : 560;
+    const height = Math.min(wanted, frameBox.height - 16);
     let left = dotBox.right - frameBox.left + 14;
     let top = dotBox.top - frameBox.top - 12;
     if (left + width > frameBox.width - 8) left = dotBox.left - frameBox.left - width - 14;
@@ -297,7 +299,7 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
                 x2={edge.x2}
                 y2={edge.y2}
                 stroke={edge.color}
-                strokeWidth={screenUnits((edge.kind === "solid" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2) * (active ? 2.1 : 1), pixelsPerUnit)}
+                strokeWidth={screenUnits((edge.kind === "solid" || edge.kind === "network" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2) * (active ? 2.1 : 1), pixelsPerUnit)}
                 strokeLinecap="round"
                 strokeDasharray={edge.kind === "dotted" ? dotPattern(pixelsPerUnit) : undefined}
                 strokeOpacity={edge.opacity}
@@ -354,8 +356,14 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
                 cx={node.x}
                 cy={node.y}
                 r={node.radius}
-                fill={node.role === "dotted" || node.role === "pending" || node.role === "viewer" ? "#ffffff" : node.color}
-                fillOpacity={node.private ? 0.35 : 1}
+                fill={
+                  node.role === "hub"
+                    ? node.color
+                    : node.role === "dotted" || node.role === "pending" || node.role === "viewer" || node.role === "member"
+                      ? "#ffffff"
+                      : node.color
+                }
+                fillOpacity={node.role === "hub" ? 0.28 : node.private ? 0.35 : 1}
                 stroke={node.role === "viewer" ? "#2f6d66" : node.color}
                 strokeOpacity={node.private ? 0.4 : 1}
                 strokeWidth={screenUnits(node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25, pixelsPerUnit)}
@@ -386,6 +394,7 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
       {selected && bubble ? (
         <ProfileBubble
           node={selected}
+          networks={scene.networks}
           left={bubble.left}
           top={bubble.top}
           maxHeight={bubble.maxHeight}
@@ -428,12 +437,14 @@ function ZoomButton({
 
 function ProfileBubble({
   node,
+  networks,
   left,
   top,
   maxHeight,
   onClose,
 }: {
   node: LaidOutNode;
+  networks: LaidOutGraph["networks"];
   left: number;
   top: number;
   maxHeight: number;
@@ -469,43 +480,51 @@ function ProfileBubble({
           ×
         </button>
       </div>
-      <dl className="mt-3 flex flex-col gap-2 text-sm">
-        <div>
-          <dt className="text-muted">Email</dt>
-          <dd className="mt-0.5 break-all">
-            <a href={`mailto:${node.email}`} className="underline-offset-4 hover:underline">
-              {node.email}
-            </a>
-          </dd>
-        </div>
-        {node.linkedin_url ? (
+      {node.role === "hub" ? null : (
+        <dl className="mt-3 flex flex-col gap-2 text-sm">
           <div>
-            <dt className="text-muted">LinkedIn</dt>
-            <dd className="mt-0.5">
-              <a
-                href={node.linkedin_url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-blue underline-offset-4 hover:underline"
-              >
-                View LinkedIn
+            <dt className="text-muted">Email</dt>
+            <dd className="mt-0.5 break-all">
+              <a href={`mailto:${node.email}`} className="underline-offset-4 hover:underline">
+                {node.email}
               </a>
             </dd>
           </div>
-        ) : null}
-      </dl>
+          {node.linkedin_url ? (
+            <div>
+              <dt className="text-muted">LinkedIn</dt>
+              <dd className="mt-0.5">
+                <a
+                  href={node.linkedin_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-blue underline-offset-4 hover:underline"
+                >
+                  View LinkedIn
+                </a>
+              </dd>
+            </div>
+          ) : null}
+        </dl>
+      )}
       <p className="mt-3 text-sm leading-5 text-muted">{node.summary}</p>
-      {node.role === "solid" ? (
+      {node.role === "solid" && node.personId ? (
         <ConnectionVisibility
-          otherUserId={node.id}
+          otherUserId={node.personId}
           returnTo="/"
           isPublic={!node.private}
           isClose={node.closeFriend}
         />
       ) : null}
-      <Link href={`/u/${node.id}`} className={`${textButton} mt-4 inline-block`}>
-        View profile
-      </Link>
+      {node.personId && node.role !== "viewer" ? (
+        <MiniNetworkMembership personId={node.personId} personName={node.name} networks={networks} />
+      ) : null}
+      {node.role === "hub" && node.networkId ? <DeleteMiniNetwork networkId={node.networkId} onDone={onClose} /> : null}
+      {node.personId ? (
+        <Link href={`/u/${node.personId}`} className={`${textButton} mt-4 inline-block`}>
+          View profile
+        </Link>
+      ) : null}
     </div>
   );
 }
@@ -565,6 +584,8 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
     const node = scene.nodes.find((item) => item.id === hover.id);
     if (!node) return null;
     if (node.role === "viewer") return "You";
+    if (node.role === "hub") return node.networkName ?? node.name;
+    if (node.role === "member" && node.networkName) return `${node.name} · ${node.networkName}`;
     const detail = node.role === "dotted" ? "Could reach" : node.role === "pending" ? "Pending" : roleLabel(node);
     return node.eventName ? `${node.name} · ${detail} · ${node.eventName}` : `${node.name} · ${detail}`;
   }
@@ -573,6 +594,7 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
   const from = scene.nodes.find((node) => node.id === edge.fromId);
   const to = scene.nodes.find((node) => node.id === edge.toId);
   if (!from || !to) return null;
+  if (edge.kind === "network") return to.networkName ? `${to.name} · ${to.networkName}` : to.name;
   const kind = edge.kind === "dotted" ? "Could reach" : edge.kind === "pending" ? "Pending" : "Met";
   return to.eventName
     ? `${from.name} — ${to.name} · ${kind} · ${to.eventName}`
@@ -580,6 +602,8 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
 }
 
 function roleLabel(node: LaidOutNode): string {
+  if (node.role === "hub") return "Mini network";
+  if (node.role === "member") return node.networkName ? `In ${node.networkName}` : "Mini network";
   if (node.role === "viewer" || node.linkKind === "you") return "You";
   if (node.role === "pending" || node.linkKind === "pending") return "Pending";
   if (node.role === "dotted") return "Most recently connected";
