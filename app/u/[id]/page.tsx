@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { SiteHeader } from "@/components/site-header";
 import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { ProfileIdentity } from "@/components/profile-identity";
@@ -94,6 +95,9 @@ export default async function UserProfilePage({
               />
             }
           />
+          <Link href="/privacy" className="mt-8 text-xs text-ink/40 underline-offset-2 hover:text-ink/70 hover:underline">
+            Privacy
+          </Link>
         </section>
       </main>
     </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import Link from "next/link";
 import { glassPanel } from "@/components/ui";
 
 export function HomeScreen({
@@ -71,11 +72,14 @@ export function HomeScreen({
             const link = (event.target as HTMLElement).closest("a");
             if (link?.getAttribute("href")?.includes("view=table")) setOpen(false);
           }}
-          className={`${glassPanel} absolute right-3 top-16 z-20 flex max-h-[calc(100%-5.5rem)] w-[min(17.5rem,calc(100%-4.75rem))] flex-col overflow-y-auto px-4 py-4 text-sm transition duration-200 ${
+          className={`${glassPanel} absolute right-3 top-16 z-20 flex max-h-[calc(100%-5.5rem)] w-[min(17.5rem,calc(100%-4.75rem))] flex-col overflow-hidden px-4 py-4 text-sm transition duration-200 ${
             open ? "translate-x-0" : "pointer-events-none translate-x-[calc(100%+1.5rem)]"
           }`}
         >
-          {profile}
+          <div className="min-h-0 flex-1 overflow-y-auto">{profile}</div>
+          <Link href="/privacy" className="mt-3 shrink-0 text-xs text-ink/40 underline-offset-2 hover:text-ink/70 hover:underline">
+            Privacy
+          </Link>
         </aside>
       </main>
     </>
