@@ -649,15 +649,18 @@ function ProfileBubble({
         </dl>
       )}
       <p className="mt-3 text-sm leading-5 text-muted">{node.summary}</p>
-      {node.personId && node.degree > 1 && node.linkKind === "potential" ? (
+      {node.personId && node.degree > 1 && node.linkKind === "potential" && node.awaitingThem ? (
+        <p className="mt-4 text-sm text-muted">Waiting for {node.name} to confirm.</p>
+      ) : null}
+      {node.personId && node.degree > 1 && node.linkKind === "potential" && !node.awaitingThem ? (
         <form action={realizeConnection} className="mt-4">
           <input type="hidden" name="otherUserId" value={node.personId} />
           <input type="hidden" name="returnTo" value="/" />
           <button type="submit" className={primaryButton}>
-            Make this a real connection
+            Send a connection request
           </button>
           <p className="mt-2 text-xs leading-5 text-muted">
-            They stay on this path. Their connections open one step further.
+            They have to confirm. Until then they stay on this path.
           </p>
         </form>
       ) : null}

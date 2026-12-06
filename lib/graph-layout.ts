@@ -14,6 +14,7 @@ export type LayoutPerson = {
   eventId: string | null;
   viewerPublic: boolean;
   viewerClose: boolean;
+  viewerRequested: boolean;
   at: string | null;
   linkKind: LayoutLinkKind;
 };
@@ -74,6 +75,7 @@ export type LaidOutNode = {
   eventId: string | null;
   closeFriend: boolean;
   private: boolean;
+  awaitingThem: boolean;
   personId: string | null;
   networkId: string | null;
   networkName: string | null;
@@ -132,7 +134,11 @@ export function layoutPersonalGraph(graph: LayoutGraph): LaidOutGraph {
   });
 
   graph.pending.forEach((person, index) => {
-    if (byId.has(person.id)) return;
+    const existing = byId.get(person.id);
+    if (existing) {
+      if (person.viewerRequested) existing.awaitingThem = true;
+      return;
+    }
     const direction = solidDirection(
       count + index,
       Math.max(count + graph.pending.length, 1),
@@ -331,6 +337,7 @@ function placeNode(
     eventId: person.eventId,
     closeFriend: person.viewerClose,
     private: role === "solid" && !person.viewerPublic,
+    awaitingThem: false,
     personId: person.id,
     networkId: null,
     networkName: null,

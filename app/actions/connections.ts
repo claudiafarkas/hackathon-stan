@@ -4,7 +4,6 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   acceptConnection as acceptConnectionRow,
-  confirmReachedPair,
   declineConnection as declineConnectionRow,
   requestConnection as requestConnectionRow,
   setViewerConnectionFlag,
@@ -65,7 +64,16 @@ export async function realizeConnection(formData: FormData) {
     const graph = await getPersonalGraph(user.id);
     const branch = graph ? findGraphBranch(graph, otherId) : null;
     if (branch && !branch.real && branch.degree >= 2) {
-      result = await confirmReachedPair(user.id, otherId);
+      const requested = await requestConnectionRow(user.id, otherId);
+      if (requested === "pending" || requested === "reopened" || requested === "already-pending") {
+        result = "ok";
+      } else if (requested === "self") {
+        result = "self";
+      } else if (requested === "missing-user") {
+        result = "missing";
+      } else {
+        result = "save";
+      }
     }
   } catch {
     result = "save";

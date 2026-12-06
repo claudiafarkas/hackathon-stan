@@ -24,6 +24,7 @@ export type GraphLink = GraphPerson & {
   event_name: string | null;
   viewer_public: boolean;
   viewer_close: boolean;
+  viewer_requested: boolean;
 };
 
 export type ReachablePerson = {
@@ -49,7 +50,8 @@ const LINK_COLUMNS = `
   c.confirmed_at AS confirmed_at, c.created_at AS created_at,
   c.event_id AS event_id, e.name AS event_name,
   CASE WHEN c.user_a_id = $1 THEN c.user_a_public ELSE c.user_b_public END AS viewer_public,
-  CASE WHEN c.user_a_id = $1 THEN c.user_a_close ELSE c.user_b_close END AS viewer_close
+  CASE WHEN c.user_a_id = $1 THEN c.user_a_close ELSE c.user_b_close END AS viewer_close,
+  (c.requested_by = $1) AS viewer_requested
 `;
 
 const SOLID_SQL = `
@@ -83,7 +85,8 @@ const PUBLIC_NEIGHBOR_SQL = `
     c.confirmed_at AS confirmed_at, c.created_at AS created_at,
     c.event_id AS event_id, e.name AS event_name,
     TRUE AS viewer_public,
-    FALSE AS viewer_close
+    FALSE AS viewer_close,
+    FALSE AS viewer_requested
   FROM unnest(string_to_array($1, '|')) AS src(id)
   JOIN connections c
     ON c.status = 'confirmed'
@@ -199,7 +202,11 @@ export function graphTableRows(graph: PersonalGraph): GraphTableRow[] {
     seen.add(person.id);
   });
   for (const person of graph.pending) {
-    if (seen.has(person.id)) continue;
+    if (seen.has(person.id)) {
+      const index = rows.findIndex((row) => row.personId === person.id);
+      if (index >= 0) rows[index] = tableRow(person, "pending", person.created_at);
+      continue;
+    }
     rows.push(tableRow(person, "pending", person.created_at));
     seen.add(person.id);
   }
@@ -245,16 +252,18 @@ function layoutLink(
     eventId: link.event_id,
     viewerPublic: linkKind === "confirmed" ? link.viewer_public : true,
     viewerClose: linkKind === "confirmed" ? link.viewer_close : false,
+    viewerRequested: link.viewer_requested,
     at: linkKind === "pending" ? link.created_at : link.confirmed_at,
   };
 }
 
 function normalizeLink<T extends GraphLink>(row: T): T {
-  const raw = row as T & { viewer_public: unknown; viewer_close: unknown };
+  const raw = row as T & { viewer_public: unknown; viewer_close: unknown; viewer_requested: unknown };
   return {
     ...row,
     viewer_public: asBool(raw.viewer_public),
     viewer_close: asBool(raw.viewer_close),
+    viewer_requested: asBool(raw.viewer_requested),
   };
 }
 
@@ -278,6 +287,7 @@ function layoutPerson(
     eventId: null,
     viewerPublic: true,
     viewerClose: false,
+    viewerRequested: false,
     at: null,
     linkKind,
   };

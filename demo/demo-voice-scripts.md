@@ -215,7 +215,7 @@ Start signed in as **Sarah Chen**, on the home graph, profile panel closed.
 
 ## Scene 2 — A well-used account
 
-This is the app after a reset, signed in as Sarah Chen. Run `npm run reset` against the demo database, refresh, and open `/welcome/skip` before you start. Sarah is already connected to John. Do not click **Connect**, **Accept**, **Decline**, or **Make this a real connection** during this take. Those change the graph.
+This is the app after a reset, signed in as Sarah Chen. Run `npm run reset` against the demo database, refresh, and open `/welcome/skip` before you start. Sarah is already connected to John. Do not click **Connect**, **Accept**, **Decline**, or **Send a connection request** during this take. Those change the graph.
 
 What you should see before you hit record:
 
@@ -267,7 +267,7 @@ Back with Sarah, a mini network highlights a group she names. It does not change
 
 <break time="8.0s" />
 
-Open someone dashed, and the offer is there to make it a real connection. Looking does not do that by itself.
+Open someone dashed, and the offer is there to send a connection request. Looking does not do that by itself.
 
 <break time="6.0s" />
 
@@ -349,7 +349,7 @@ Start signed in as **Sarah Chen**, on the home graph, profile panel closed, left
 
 **Silence, 6 seconds.**
 
-1. In the card, look at **Make this a real connection**. Do not click it.
+1. In the card, look at **Send a connection request**. Do not click it.
 2. Click the **×** to close the card.
 
 **While "Common Ground" plays.** Click **Common Ground**.
