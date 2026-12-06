@@ -470,6 +470,19 @@ export function GraphCanvas({
               >
                 {node.name}
               </text>
+              {node.role === "viewer" ? (
+                <text
+                  x={node.labelX}
+                  y={node.labelY + 14}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fontSize={11}
+                  fontFamily="inherit"
+                  className="pointer-events-none fill-muted"
+                >
+                  (You)
+                </text>
+              ) : null}
             </g>
           );
         })}
