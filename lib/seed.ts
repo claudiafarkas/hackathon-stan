@@ -44,6 +44,7 @@ const STATEMENTS = [
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS connections_pair ON connections (user_a_id, user_b_id)`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS industry TEXT`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_accepted_at TEXT`,
   `ALTER TABLE users ADD COLUMN IF NOT EXISTS title TEXT`,
   `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_a_public BOOLEAN NOT NULL DEFAULT FALSE`,
   `ALTER TABLE connections ADD COLUMN IF NOT EXISTS user_b_public BOOLEAN NOT NULL DEFAULT FALSE`,
@@ -86,23 +87,48 @@ export async function seed(): Promise<"inserted" | "present"> {
   return "inserted";
 }
 
-/** Wipe rehearsal rows and write the demo seed again. Sarah is not connected to John. */
+/** Restore the seed cast. Leaves every account that is not one of the seed people. */
 export async function resetToSeed(): Promise<void> {
   if (process.env.DEMO_MODE !== "true") {
     throw new Error(
-      "Refusing to reset: DEMO_MODE=true is required. This command only resets the demo Supabase project.",
+      "Refusing to reset: DEMO_MODE=true is required. This command only restores the seed cast.",
     );
   }
   await migrate();
+  const userIds = USERS.map((user) => user.id);
+  const eventIds = EVENTS.map((event) => event.id);
   await transaction(async (sql) => {
-    await execute(`DELETE FROM mini_network_members`, [], sql);
-    await execute(`DELETE FROM mini_networks`, [], sql);
-    await execute(`DELETE FROM connections`, [], sql);
-    await execute(`DELETE FROM participations`, [], sql);
-    await execute(`DELETE FROM events`, [], sql);
-    await execute(`DELETE FROM users`, [], sql);
+    await execute(
+      `DELETE FROM mini_network_members
+       WHERE network_id IN (SELECT id FROM mini_networks WHERE owner_id IN (${marks(1, userIds.length)}))`,
+      userIds,
+      sql,
+    );
+    await execute(
+      `DELETE FROM mini_networks WHERE owner_id IN (${marks(1, userIds.length)})`,
+      userIds,
+      sql,
+    );
+    await execute(
+      `DELETE FROM connections
+       WHERE user_a_id IN (${marks(1, userIds.length)})
+         AND user_b_id IN (${marks(userIds.length + 1, userIds.length)})`,
+      [...userIds, ...userIds],
+      sql,
+    );
+    await execute(
+      `DELETE FROM participations
+       WHERE user_id IN (${marks(1, userIds.length)})
+         AND event_id IN (${marks(userIds.length + 1, eventIds.length)})`,
+      [...userIds, ...eventIds],
+      sql,
+    );
     await insertSeed(sql);
   });
+}
+
+function marks(start: number, count: number): string {
+  return Array.from({ length: count }, (_, index) => `$${start + index}`).join(", ");
 }
 
 const CREATED_AT = "2026-09-01T15:00:00.000Z";
@@ -264,7 +290,13 @@ async function insertSeed(sql: Queryable): Promise<void> {
   for (const user of USERS) {
     await execute(
       `INSERT INTO users (id, name, email, linkedin_url, industry, title, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (id) DO UPDATE SET
+         name = EXCLUDED.name,
+         email = EXCLUDED.email,
+         linkedin_url = EXCLUDED.linkedin_url,
+         industry = EXCLUDED.industry,
+         title = EXCLUDED.title`,
       [
         user.id,
         user.name,
@@ -281,7 +313,14 @@ async function insertSeed(sql: Queryable): Promise<void> {
     await execute(
       `INSERT INTO events (
          id, luma_url, name, starts_at, ends_at, location, source, created_at
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       ON CONFLICT (id) DO UPDATE SET
+         luma_url = EXCLUDED.luma_url,
+         name = EXCLUDED.name,
+         starts_at = EXCLUDED.starts_at,
+         ends_at = EXCLUDED.ends_at,
+         location = EXCLUDED.location,
+         source = EXCLUDED.source`,
       [
         event.id,
         event.luma_url,

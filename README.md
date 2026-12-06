@@ -25,7 +25,7 @@ Open the URL Next prints. The app reads and writes the demo Supabase Postgres da
 npm run reset
 ```
 
-The command refuses to run unless `DEMO_MODE=true`, so a demo reset cannot touch the real Supabase project. When it runs, it clears the demo database and writes the seed again. Sarah Chen is confirmed with Maya Patel and Leo Kim, and not with John Hale. John stays confirmed with Avery Brooks, Ben Alvarez, Camille Nguyen, Diego Morales, and Elena Rossi. Studio Night and River Walk are the only events. A connection created while judging, and an event accepted from `data/sample-luma.ics`, are removed.
+The command refuses to run unless `DEMO_MODE=true`. It restores Sarah, John, and the rest of the seed cast. Sarah is confirmed with Maya Patel and Leo Kim, and not with John Hale. John stays confirmed with Avery Brooks, Ben Alvarez, Camille Nguyen, Diego Morales, and Elena Rossi. Studio Night and River Walk are put back. Accounts that are not part of that cast are left in place, including a Google sign-up.
 
 Leave the dev server running, then refresh each browser. The session cookie stays put, so a window signed in as Sarah is still Sarah.
 
@@ -59,3 +59,11 @@ Server environment on `hackathon-stan`:
 | `LINKUP_ORIGIN` | `https://hackathon-stan.vercel.app`. QR codes encode `{origin}/u/{userId}`. |
 
 `npm run dev` uses the same `DATABASE_URL`. A phone on cellular data opens that public origin for Sarah's QR, the profile, and the camera scan. The paste-link path on the scanner still works when the camera is unavailable.
+
+## Accounts
+
+The same Vercel project and the same database serve the demo and real accounts. `/admin` switches the site. Demo shows Sarah and John. Accounts sends people through Google, then the privacy policy. The choice is stored in the database, so it does not need a redeploy. Until an admin chooses, `DEMO_MODE` is the starting mode.
+
+`/admin` asks for `LINKUP_ADMIN_SECRET`. Set that on the server before using the switch.
+
+Google still needs `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` on this project. In Supabase, the Google provider uses scopes `openid email profile` only. Google's redirect URI is `https://<project-ref>.supabase.co/auth/v1/callback`. Supabase allows `{LINKUP_ORIGIN}/auth/callback`. `npm run reset` does not delete those accounts.

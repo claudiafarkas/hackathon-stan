@@ -1,12 +1,11 @@
 import type { Metadata } from "next";
-import { AppHeader } from "@/components/app-header";
+import { SiteHeader } from "@/components/site-header";
 import { ProfileConnection, connectionErrorMessage } from "@/components/connection-panel";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { glassPanel } from "@/components/ui";
 import {
   getAcceptedEvents,
   getSharedAcceptedEvents,
-  getSwitcherUsers,
   getUser,
   listMutualConnections,
 } from "@/lib/db";
@@ -36,16 +35,12 @@ export default async function UserProfilePage({
   searchParams: Promise<{ connectError?: string }>;
 }) {
   const [{ id }, { connectError }] = await Promise.all([params, searchParams]);
-  const [currentUser, people, user] = await Promise.all([
-    getCurrentUser(),
-    getSwitcherUsers(),
-    getUser(id),
-  ]);
+  const [currentUser, user] = await Promise.all([getCurrentUser(), getUser(id)]);
   const connectMessage = connectionErrorMessage(connectError);
   if (!user) {
     return (
       <div className="min-h-screen">
-        <AppHeader people={people} currentUserId={currentUser?.id ?? null} />
+        <SiteHeader />
         <main className="mx-auto w-full max-w-lg px-5 py-8 sm:px-8">
           <section className={`${glassPanel} px-6 py-7 sm:px-7`}>
             <p className="text-sm font-medium text-teal">Profile</p>
@@ -74,7 +69,7 @@ export default async function UserProfilePage({
 
   return (
     <div className="min-h-screen">
-      <AppHeader people={people} currentUserId={currentUser?.id ?? null} />
+      <SiteHeader />
       <main className="mx-auto w-full max-w-lg px-5 py-8 sm:px-8">
         <section className={`${glassPanel} px-6 py-7 sm:px-7`}>
           <p className="text-sm font-medium text-teal">Profile</p>

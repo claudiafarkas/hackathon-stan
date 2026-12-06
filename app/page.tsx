@@ -6,7 +6,8 @@ import { GraphWorkspace } from "@/components/graph-workspace";
 import { HomeScreen } from "@/components/home-screen";
 import { ProfileIdentity } from "@/components/profile-identity";
 import { WelcomeGate } from "@/components/welcome-screen";
-import { getAcceptedEvents, getSwitcherUsers, listConnectionsFor, listMiniNetworks } from "@/lib/db";
+import { SiteHeader } from "@/components/site-header";
+import { getAcceptedEvents, listConnectionsFor, listMiniNetworks } from "@/lib/db";
 import {
   getPersonalGraph,
   graphCounts,
@@ -17,7 +18,7 @@ import {
 import { layoutPersonalGraph, withMiniNetworks } from "@/lib/graph-layout";
 import { getPublicOrigin, profileUrl } from "@/lib/origin";
 import { profileQrDataUrl } from "@/lib/qr";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, requireAccount } from "@/lib/session";
 import { WELCOME_COOKIE } from "@/lib/welcome";
 
 export const runtime = "nodejs";
@@ -34,6 +35,7 @@ export default async function HomePage({
 }: {
   searchParams: Promise<HomeSearchParams>;
 }) {
+  await requireAccount();
   const { welcome } = await searchParams;
   if (welcome === "skip") redirect("/welcome/skip");
 
@@ -55,10 +57,9 @@ async function HomeContent({
 }: {
   searchParams: Promise<HomeSearchParams>;
 }) {
-  const [{ connectError, view: viewParam }, currentUser, people] = await Promise.all([
+  const [{ connectError, view: viewParam }, currentUser] = await Promise.all([
     searchParams,
     getCurrentUser(),
-    getSwitcherUsers(),
   ]);
   const view = viewParam === "table" ? "table" : "graph";
   const name = currentUser?.name;
@@ -160,8 +161,7 @@ async function HomeContent({
   return (
     <div className="flex h-dvh flex-col overflow-hidden">
       <HomeScreen
-        people={people}
-        currentUserId={currentUser?.id ?? null}
+        header={<SiteHeader />}
         defaultOpen={incoming.length > 0 || Boolean(connectMessage)}
         graph={graphPanel}
         profile={profile}

@@ -102,6 +102,18 @@ export const SWITCHER_IDS = ["user_sarah", "user_john"] as const;
 
 const USER_COLUMNS = `id, name, email, linkedin_url, industry, title, created_at`;
 
+let accountColumns: Promise<void> | null = null;
+
+export function ensureAccountColumns(): Promise<void> {
+  accountColumns ??= execute(`ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy_accepted_at TEXT`)
+    .then(() => undefined)
+    .catch((error) => {
+      accountColumns = null;
+      throw error;
+    });
+  return accountColumns;
+}
+
 export async function getUser(id: string): Promise<User | null> {
   return queryOne<User>(
     `SELECT ${USER_COLUMNS}

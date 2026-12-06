@@ -1,15 +1,16 @@
 import Link from "next/link";
-import { AppHeader } from "@/components/app-header";
+import { SiteHeader } from "@/components/site-header";
 import { glassPanel } from "@/components/ui";
-import { listConnectionOpportunities, getSwitcherUsers } from "@/lib/db";
+import { listConnectionOpportunities } from "@/lib/db";
 import { getPersonalGraph, reachablePeople } from "@/lib/graph";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, requireAccount } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export default async function CommonGroundPage() {
-  const [currentUser, people] = await Promise.all([getCurrentUser(), getSwitcherUsers()]);
+  await requireAccount();
+  const currentUser = await getCurrentUser();
   const graph = currentUser ? await getPersonalGraph(currentUser.id, currentUser) : null;
   const events = currentUser ? await listConnectionOpportunities(currentUser.id) : [];
   const peopleRows = graph ? reachablePeople(graph) : [];
@@ -17,7 +18,7 @@ export default async function CommonGroundPage() {
 
   return (
     <div className="min-h-screen">
-      <AppHeader people={people} currentUserId={currentUser?.id ?? null} />
+      <SiteHeader />
       <main className="mx-auto w-full max-w-lg px-5 py-8 sm:px-8">
         <section className={`${glassPanel} px-6 py-7 sm:px-7`}>
           <p className="text-sm font-medium text-lavender">Common Ground</p>

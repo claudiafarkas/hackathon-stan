@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { signOut } from "@/app/actions/auth";
 import { ScanProfile } from "@/components/scan-profile";
 import { SessionSwitcher } from "@/components/session-switcher";
 
@@ -8,12 +9,20 @@ type Person = {
 };
 
 export function AppHeader({
+  mode,
   people,
   currentUserId,
+  currentUserName,
+  admin,
 }: {
+  mode: "demo" | "account";
   people: Person[];
   currentUserId: string | null;
+  currentUserName: string | null;
+  admin: boolean;
 }) {
+  const firstName = currentUserName?.split(" ")[0] ?? "";
+
   return (
     <header className="sticky top-0 z-30 overflow-hidden border-b border-white/50">
       <div aria-hidden className="banner-wash absolute inset-0" />
@@ -23,14 +32,42 @@ export function AppHeader({
           <Link href="/" className="text-base font-semibold tracking-tight sm:text-lg">
             LinkUp
           </Link>
-          <Link
-            href="/?welcome=1"
-            className="mt-0.5 text-[11px] font-medium text-ink/80 underline-offset-2 hover:text-ink hover:underline sm:text-xs"
-          >
-            Welcome
-          </Link>
+          <span className="mt-0.5 flex gap-2 text-[11px] font-medium sm:text-xs">
+            <Link href="/?welcome=1" className="text-ink/80 underline-offset-2 hover:text-ink hover:underline">
+              Welcome
+            </Link>
+            <Link href="/privacy" className="text-ink/80 underline-offset-2 hover:text-ink hover:underline">
+              Privacy
+            </Link>
+            <Link
+              href="/admin"
+              aria-current={admin ? "page" : undefined}
+              className="text-ink/80 underline-offset-2 hover:text-ink hover:underline"
+            >
+              Admin
+            </Link>
+          </span>
         </div>
-        <SessionSwitcher people={people} currentUserId={currentUserId} />
+        {mode === "demo" ? (
+          <SessionSwitcher people={people} currentUserId={currentUserId} />
+        ) : currentUserName ? (
+          <form action={signOut} className="flex items-center gap-2">
+            <span className="text-xs text-muted sm:text-sm">{firstName}</span>
+            <button
+              type="submit"
+              className="rounded-full px-2.5 py-1 text-xs text-ink underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:px-3 sm:text-sm"
+            >
+              Sign out
+            </button>
+          </form>
+        ) : (
+          <Link
+            href="/signup"
+            className="rounded-full bg-ink px-3 py-1 text-xs text-white sm:px-4 sm:py-1.5 sm:text-sm"
+          >
+            Sign in
+          </Link>
+        )}
         <div className="ml-auto flex shrink-0 items-center gap-2 sm:gap-3">
           <Link
             href="/common-ground"

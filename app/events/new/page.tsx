@@ -1,12 +1,11 @@
 import { discardEventDraft, logImportedEvent, previewIcs, previewLumaUrl } from "@/app/actions/events";
-import { AppHeader } from "@/components/app-header";
+import { SiteHeader } from "@/components/site-header";
 import { card, field, label, primaryButton, secondaryButton, textButton } from "@/components/ui";
-import { getSwitcherUsers } from "@/lib/db";
 import { readEventDraft } from "@/lib/event-draft";
 import { formatEventTime } from "@/lib/format";
 import { isHttpUrl } from "@/lib/luma-url";
 import type { ParsedEvent } from "@/lib/parsed-event";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, requireAccount } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,17 +31,17 @@ export default async function NewEventPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
-  const [{ error }, currentUser, people, draft] = await Promise.all([
+  await requireAccount();
+  const [{ error }, currentUser, draft] = await Promise.all([
     searchParams,
     getCurrentUser(),
-    getSwitcherUsers(),
     readEventDraft(),
   ]);
   const message = error ? ERRORS[error] : undefined;
 
   return (
     <div className="min-h-screen">
-      <AppHeader people={people} currentUserId={currentUser?.id ?? null} />
+      <SiteHeader />
       <main className="mx-auto max-w-xl px-5 py-8 sm:px-8">
         <h1 className="text-3xl font-semibold tracking-tight">Add an event</h1>
         <p className="mt-2 text-muted">

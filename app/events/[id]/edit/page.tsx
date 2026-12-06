@@ -1,9 +1,9 @@
 import { updateSavedEvent } from "@/app/actions/events";
-import { AppHeader } from "@/components/app-header";
+import { SiteHeader } from "@/components/site-header";
 import { card, field, label, primaryButton } from "@/components/ui";
-import { getParticipantEvent, getSwitcherUsers } from "@/lib/db";
+import { getParticipantEvent } from "@/lib/db";
 import { toUtcDatetimeLocal } from "@/lib/format";
-import { getCurrentUser } from "@/lib/session";
+import { getCurrentUser, requireAccount } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,18 +24,14 @@ export default async function EditEventPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
-  const [{ id }, { error }, currentUser, people] = await Promise.all([
-    params,
-    searchParams,
-    getCurrentUser(),
-    getSwitcherUsers(),
-  ]);
+  await requireAccount();
+  const [{ id }, { error }, currentUser] = await Promise.all([params, searchParams, getCurrentUser()]);
   const event = currentUser ? await getParticipantEvent(currentUser.id, id) : null;
   const message = error ? ERRORS[error] : undefined;
 
   return (
     <div className="min-h-screen">
-      <AppHeader people={people} currentUserId={currentUser?.id ?? null} />
+      <SiteHeader />
       <main className="mx-auto max-w-xl px-5 py-8 sm:px-8">
         <h1 className="text-3xl font-semibold tracking-tight">Edit details</h1>
         <p className="mt-2 text-muted">

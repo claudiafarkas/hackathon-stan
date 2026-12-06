@@ -1,23 +1,15 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { AppHeader } from "@/components/app-header";
 import { glassPanel } from "@/components/ui";
 
-type Person = {
-  id: string;
-  name: string;
-};
-
 export function HomeScreen({
-  people,
-  currentUserId,
+  header,
   defaultOpen,
   graph,
   profile,
 }: {
-  people: Person[];
-  currentUserId: string | null;
+  header: ReactNode;
   defaultOpen: boolean;
   graph: ReactNode;
   profile: ReactNode;
@@ -39,7 +31,7 @@ export function HomeScreen({
 
   return (
     <>
-      <AppHeader people={people} currentUserId={currentUserId} />
+      {header}
       <main className="relative flex min-h-0 flex-1 flex-col">
         <section aria-label="Graph" className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <button
