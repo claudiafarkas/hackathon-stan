@@ -63,9 +63,12 @@ export default async function AdminPage({
             </form>
             <p className="mt-4 text-sm text-muted">
               {demo
-                ? "Demo is on. Home signs in as Sarah or John."
-                : "Accounts is on. Home asks for a Google account."}
+                ? "Demo is on. Continue opens Sarah and John's graph."
+                : "Accounts is on. Continue opens a Google sign-in."}
             </p>
+            <Link href="/" className={`${primaryButton} mt-6 h-11 px-5`}>
+              Continue
+            </Link>
             <form action={lockAdmin} className="mt-6">
               <button type="submit" className="text-sm text-blue underline-offset-4 hover:underline">
                 Lock admin

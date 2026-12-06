@@ -36,7 +36,11 @@ export function AppHeader({
             <Link href="/?welcome=1" className="text-ink/80 underline-offset-2 hover:text-ink hover:underline">
               Welcome
             </Link>
-            {admin ? (
+            {mode === "demo" ? (
+              <Link href="/admin" className="text-ink/80 underline-offset-2 hover:text-ink hover:underline">
+                Demo
+              </Link>
+            ) : admin ? (
               <Link href="/admin" className="text-ink/80 underline-offset-2 hover:text-ink hover:underline">
                 Admin
               </Link>
