@@ -225,7 +225,7 @@ function FilterControls({
 
         <fieldset className="min-w-0 border-0 p-0">
           <legend className="text-xs text-muted">Where you met</legend>
-          <div className="mt-2 flex flex-wrap gap-2">
+          <div className="mt-2 flex flex-col gap-2">
             {chips.map((chip) => (
               <CountChip
                 key={chip.id}
@@ -316,20 +316,17 @@ function CountChip({
       type="button"
       aria-pressed={on}
       onClick={onClick}
-      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
-        on ? "border-transparent text-white shadow-[0_4px_14px_rgba(90,70,120,0.12)]" : "border-line bg-white/55 text-muted"
+      className={`flex h-10 w-full items-center gap-2 rounded-full border px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
+        on ? "border-line bg-white/70 text-ink" : "border-line bg-white/40 text-muted"
       }`}
-      style={on ? { backgroundColor: color } : undefined}
     >
-      {on ? (
-        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
-          <path d="M2 6.2 4.6 8.8 10 3.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-        </svg>
-      ) : (
-        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full opacity-40" style={{ backgroundColor: color }} />
-      )}
-      <span className="truncate">{label}</span>
-      <span className={`tabular-nums ${on ? "text-white/85" : ""}`}>{count}</span>
+      <span
+        aria-hidden
+        className="h-2 w-2 shrink-0 rounded-full"
+        style={{ backgroundColor: color, opacity: on ? 1 : 0.35 }}
+      />
+      <span className="min-w-0 flex-1 truncate text-left">{label}</span>
+      <span className="tabular-nums text-muted">{count}</span>
     </button>
   );
 }
