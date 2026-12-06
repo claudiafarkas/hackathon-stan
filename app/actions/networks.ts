@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createMiniNetwork, deleteMiniNetwork, setMiniNetworkMember } from "@/lib/db";
+import { createMiniNetwork, deleteMiniNetwork, renameMiniNetwork, setMiniNetworkMember } from "@/lib/db";
 import { isProfileUserId } from "@/lib/profile-link";
 import { getCurrentUser } from "@/lib/session";
 
@@ -38,6 +38,21 @@ export async function toggleMiniNetworkMemberAction(input: {
   const result = await setMiniNetworkMember(user.id, input.networkId, input.personId, input.include);
   if (result === "self") return { error: "You can't add yourself." };
   if (result === "missing") return { error: "That network is missing." };
+  revalidatePath("/");
+  return { error: null };
+}
+
+export async function renameMiniNetworkAction(input: {
+  networkId: string;
+  name: string;
+}): Promise<{ error: string | null }> {
+  const user = await getCurrentUser();
+  if (!user) return { error: "Sign in to do this." };
+  if (!isProfileUserId(input.networkId)) return { error: "That network is missing." };
+  const result = await renameMiniNetwork(user.id, input.networkId, input.name);
+  if (result === "duplicate") return { error: "You already have a network with that name." };
+  if (result === "missing") return { error: "That network is missing." };
+  if (result === "name") return { error: "Give it a name." };
   revalidatePath("/");
   return { error: null };
 }

@@ -10,7 +10,7 @@ import type { LaidOutEdge, LaidOutGraph, LaidOutNode } from "@/lib/graph-layout"
 const MIN_ZOOM = 0.45;
 const MAX_ZOOM = 3.2;
 
-export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
+export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; emphasis?: string[] | null }) {
   const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -39,6 +39,7 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
   const selected = scene.nodes.find((node) => node.id === selectedId) ?? null;
   const focus = focusOf(scene, hover);
   const caption = hoverCaption(scene, hover);
+  const emphasisIds = emphasis && emphasis.length > 0 ? new Set(emphasis) : null;
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -281,9 +282,11 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
         {scene.edges.map((edge) => {
           const key = edgeKey(edge);
           const active = focus?.edges.has(key) ?? false;
-          const quiet = focus ? !active : false;
           const from = scene.nodes.find((node) => node.id === edge.fromId);
           const to = scene.nodes.find((node) => node.id === edge.toId);
+          const quiet = focus
+            ? !active
+            : Boolean(emphasisIds && from && to && !(personLit(from, emphasisIds) && personLit(to, emphasisIds)));
           return (
             <g
               key={key}
@@ -321,7 +324,8 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
         })}
         {scene.nodes.map((node) => {
           const active = hover?.kind === "node" && hover.id === node.id;
-          const quiet = focus ? !focus.nodes.has(node.id) : false;
+          const quiet = focus ? !focus.nodes.has(node.id) : !personLit(node, emphasisIds);
+          const rings = scene.networks.filter((network) => node.personId && network.memberIds.includes(node.personId));
           return (
             <g
               key={node.id}
@@ -368,6 +372,19 @@ export function GraphCanvas({ scene }: { scene: LaidOutGraph }) {
                 strokeOpacity={node.private ? 0.4 : 1}
                 strokeWidth={screenUnits(node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25, pixelsPerUnit)}
               />
+              {rings.map((network, index) => (
+                <circle
+                  key={network.id}
+                  cx={node.x}
+                  cy={node.y}
+                  r={node.radius + screenUnits(5 + index * 3.5, pixelsPerUnit)}
+                  fill="none"
+                  stroke={network.color}
+                  strokeOpacity={0.85}
+                  strokeWidth={screenUnits(1.8, pixelsPerUnit)}
+                  pointerEvents="none"
+                />
+              ))}
               <text
                 x={node.labelX}
                 y={node.labelY}
@@ -554,6 +571,12 @@ function hitBox(node: LaidOutNode): { x: number; y: number; width: number; heigh
   return { x, y, width: maxX - x, height: maxY - y };
 }
 
+function personLit(node: LaidOutNode, emphasisIds: Set<string> | null): boolean {
+  if (!emphasisIds) return true;
+  if (node.role === "viewer") return true;
+  return node.personId != null && emphasisIds.has(node.personId);
+}
+
 function nodeAria(node: LaidOutNode): string {
   return `${node.name}, ${roleLabel(node).toLowerCase()}`;
 }
@@ -587,7 +610,11 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
     if (node.role === "hub") return node.networkName ?? node.name;
     if (node.role === "member" && node.networkName) return `${node.name} · ${node.networkName}`;
     const detail = node.role === "dotted" ? "Could reach" : node.role === "pending" ? "Pending" : roleLabel(node);
-    return node.eventName ? `${node.name} · ${detail} · ${node.eventName}` : `${node.name} · ${detail}`;
+    const base = node.eventName ? `${node.name} · ${detail} · ${node.eventName}` : `${node.name} · ${detail}`;
+    const membership = scene.networks
+      .filter((network) => node.personId && network.memberIds.includes(node.personId))
+      .map((network) => network.name);
+    return membership.length > 0 ? `${base} · ${membership.join(", ")}` : base;
   }
   const edge = scene.edges.find((item) => edgeKey(item) === hover.id);
   if (!edge) return null;

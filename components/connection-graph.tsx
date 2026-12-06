@@ -3,9 +3,11 @@ import type { LaidOutGraph } from "@/lib/graph-layout";
 
 export function ConnectionGraph({
   scene,
+  emphasis = null,
   emptyLabel,
 }: {
   scene: LaidOutGraph;
+  emphasis?: string[] | null;
   emptyLabel?: string;
 }) {
   const empty = !scene.nodes.some((node) => node.role !== "viewer");
@@ -15,7 +17,7 @@ export function ConnectionGraph({
       {empty && emptyLabel ? (
         <p className="absolute left-3 top-3 z-10 text-xs text-muted">{emptyLabel}</p>
       ) : null}
-      <GraphCanvas scene={scene} />
+      <GraphCanvas scene={scene} emphasis={emphasis} />
     </div>
   );
 }

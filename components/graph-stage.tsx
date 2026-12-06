@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { ConnectionGraph } from "@/components/connection-graph";
-import { NewMiniNetwork } from "@/components/mini-networks";
+import { MiniNetworkBoard } from "@/components/mini-networks";
 import { formatEventTime } from "@/lib/format";
 import type { GraphLegendEvent, GraphTableRow } from "@/lib/graph-types";
 import type { LaidOutGraph, LaidOutNode } from "@/lib/graph-layout";
@@ -12,18 +12,20 @@ type Reach = "mine" | "through";
 type People = "everyone" | "close";
 
 type Filters = {
+  query: string;
   reach: Reach;
   people: People;
   hiddenEvents: string[];
-  hiddenNetworks: string[];
+  focusNetworks: string[];
   hidePrivate: boolean;
 };
 
 const DEFAULT_FILTERS: Filters = {
+  query: "",
   reach: "through",
   people: "everyone",
   hiddenEvents: [],
-  hiddenNetworks: [],
+  focusNetworks: [],
   hidePrivate: false,
 };
 
@@ -59,13 +61,20 @@ export function GraphStage({
   const hasPrivate = scene.nodes.some((node) => node.private);
   const changed = !sameFilters(filters, DEFAULT_FILTERS);
   const title = name ? `${name}'s graph` : "Graph";
+  const graphPeople = peopleOnGraph(scene.nodes);
+  const emphasis =
+    filters.focusNetworks.length === 0
+      ? null
+      : scene.networks.filter((network) => filters.focusNetworks.includes(network.id)).flatMap((network) => network.memberIds);
   const controlProps = {
     view,
     title,
     connectError,
     filters,
     chips,
+    nodes: scene.nodes,
     networks: scene.networks,
+    people: graphPeople,
     hasPrivate,
     shown,
     total,
@@ -92,7 +101,7 @@ export function GraphStage({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 [@media(min-width:880px)_and_(min-height:640px)]:flex-row">
-        <aside className="hidden min-h-0 w-[17.5rem] shrink-0 flex-col overflow-y-auto rounded-[28px] border border-white/80 bg-white/72 p-4 shadow-[0_16px_40px_rgba(90,70,120,0.08)] backdrop-blur-xl [@media(min-width:880px)_and_(min-height:640px)]:flex">
+        <aside className="hidden min-h-0 w-[17.5rem] shrink-0 flex-col overflow-hidden rounded-[28px] border border-white/80 bg-white/72 p-4 shadow-[0_16px_40px_rgba(90,70,120,0.08)] backdrop-blur-xl [@media(min-width:880px)_and_(min-height:640px)]:flex">
           <FilterControls {...controlProps} />
         </aside>
 
@@ -100,6 +109,7 @@ export function GraphStage({
           {view === "graph" ? (
             <ConnectionGraph
               scene={filtered}
+              emphasis={emphasis}
               emptyLabel={total === 0 ? "No confirmed connections yet." : undefined}
             />
           ) : visibleRows.length === 0 ? (
@@ -120,7 +130,7 @@ export function GraphStage({
             aria-label="Close filters"
             onClick={() => setSheetOpen(false)}
           />
-          <div className="relative max-h-[min(36rem,86dvh)] w-full overflow-y-auto rounded-t-[28px] border border-white/80 bg-[#fbfafc] px-4 pt-3 pb-8 shadow-[0_-12px_40px_rgba(90,70,120,0.12)]">
+          <div className="relative flex h-[min(36rem,86dvh)] w-full flex-col overflow-hidden rounded-t-[28px] border border-white/80 bg-[#fbfafc] px-4 pt-3 pb-4 shadow-[0_-12px_40px_rgba(90,70,120,0.12)]">
             <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <FilterControls {...controlProps} />
           </div>
@@ -136,7 +146,9 @@ function FilterControls({
   connectError,
   filters,
   chips,
+  nodes,
   networks,
+  people,
   hasPrivate,
   shown,
   total,
@@ -149,7 +161,9 @@ function FilterControls({
   connectError?: string;
   filters: Filters;
   chips: GraphLegendEvent[];
+  nodes: LaidOutNode[];
   networks: LaidOutGraph["networks"];
+  people: { id: string; name: string }[];
   hasPrivate: boolean;
   shown: number;
   total: number;
@@ -158,156 +172,162 @@ function FilterControls({
   onCloseSheet: () => void;
 }) {
   return (
-    <div className="flex flex-col gap-5">
-      <div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="shrink-0">
         <div role="tablist" aria-label="Switch view" className="flex w-fit rounded-full bg-paper p-0.5">
           <ViewTab label="Graph" href={viewHref("graph", connectError)} selected={view === "graph"} />
           <ViewTab label="Table" href={viewHref("table", connectError)} selected={view === "table"} />
         </div>
         <h2 className="mt-4 text-[1.65rem] font-semibold leading-tight tracking-tight text-ink">{title}</h2>
+        <label className="mt-3 block">
+          <span className="sr-only">Find a person</span>
+          <input
+            value={filters.query}
+            onChange={(event) => onChange({ ...filters, query: event.target.value })}
+            placeholder="Find a person"
+            aria-label="Find a person"
+            className="h-10 w-full rounded-full border border-line bg-white/80 px-3 text-sm text-ink outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+          />
+        </label>
       </div>
 
-      <fieldset className="min-w-0 border-0 p-0">
-        <legend className="text-xs text-muted">Reach</legend>
-        <div className="mt-2 flex w-fit rounded-full bg-paper p-0.5">
-          <Choice
-            pressed={filters.reach === "mine"}
-            onClick={() => onChange({ ...filters, reach: "mine" })}
-          >
-            My people
-          </Choice>
-          <Choice
-            pressed={filters.reach === "through"}
-            onClick={() => onChange({ ...filters, reach: "through" })}
-          >
-            Through them
-          </Choice>
-        </div>
-      </fieldset>
+      <div className="mt-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]">
+        <fieldset className="min-w-0 border-0 p-0">
+          <legend className="text-xs text-muted">Reach</legend>
+          <div className="mt-2 flex w-fit rounded-full bg-paper p-0.5">
+            <Choice pressed={filters.reach === "mine"} onClick={() => onChange({ ...filters, reach: "mine" })}>
+              My people
+            </Choice>
+            <Choice pressed={filters.reach === "through"} onClick={() => onChange({ ...filters, reach: "through" })}>
+              Through them
+            </Choice>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted">Through them means people your connections know.</p>
+        </fieldset>
 
-      <fieldset className="min-w-0 border-0 p-0">
-        <legend className="text-xs text-muted">People</legend>
-        <div className="mt-2 flex w-fit rounded-full bg-paper p-0.5">
-          <Choice
-            pressed={filters.people === "everyone"}
-            onClick={() => onChange({ ...filters, people: "everyone" })}
-          >
-            Everyone
-          </Choice>
-          <Choice
-            pressed={filters.people === "close"}
-            onClick={() => onChange({ ...filters, people: "close" })}
-          >
-            Close friends
-          </Choice>
-        </div>
-      </fieldset>
+        <fieldset className="min-w-0 border-0 p-0">
+          <legend className="text-xs text-muted">People</legend>
+          <div className="mt-2 flex w-fit rounded-full bg-paper p-0.5">
+            <Choice pressed={filters.people === "everyone"} onClick={() => onChange({ ...filters, people: "everyone" })}>
+              Everyone
+            </Choice>
+            <Choice pressed={filters.people === "close"} onClick={() => onChange({ ...filters, people: "close" })}>
+              Close friends
+            </Choice>
+          </div>
+          <p className="mt-2 text-xs leading-relaxed text-muted">
+            Close friends are marked from a person's card. That stays off the public network.
+          </p>
+        </fieldset>
 
-      <fieldset className="min-w-0 border-0 p-0">
-        <legend className="text-xs text-muted">Where you met</legend>
-        <div className="mt-2 flex flex-wrap gap-2">
-          {chips.map((chip) => {
-            const on = !filters.hiddenEvents.includes(chip.id);
-            return (
-              <button
+        <fieldset className="min-w-0 border-0 p-0">
+          <legend className="text-xs text-muted">Where you met</legend>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {chips.map((chip) => (
+              <CountChip
                 key={chip.id}
-                type="button"
-                aria-pressed={on}
+                on={!filters.hiddenEvents.includes(chip.id)}
+                color={chip.color}
+                label={chip.name}
+                count={countPeople(nodes, (node) => node.eventId === chip.id)}
                 onClick={() =>
                   onChange({
                     ...filters,
-                    hiddenEvents: on
-                      ? [...filters.hiddenEvents, chip.id]
-                      : filters.hiddenEvents.filter((id) => id !== chip.id),
+                    hiddenEvents: filters.hiddenEvents.includes(chip.id)
+                      ? filters.hiddenEvents.filter((id) => id !== chip.id)
+                      : [...filters.hiddenEvents, chip.id],
                   })
                 }
-                className={`inline-flex h-10 items-center gap-2 rounded-full border px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
-                  on ? "border-transparent text-ink shadow-[0_4px_14px_rgba(90,70,120,0.08)]" : "border-line bg-white/40 text-muted"
-                }`}
-                style={on ? { backgroundColor: tint(chip.color) } : undefined}
-              >
-                <span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: chip.color, opacity: on ? 1 : 0.45 }} />
-                {chip.name}
-              </button>
-            );
-          })}
-          {hasPrivate ? (
-            <button
-              type="button"
-              aria-pressed={!filters.hidePrivate}
-              onClick={() => onChange({ ...filters, hidePrivate: !filters.hidePrivate })}
-              className={`inline-flex h-10 items-center gap-2 rounded-full border px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
-                filters.hidePrivate ? "border-line bg-white/40 text-muted" : "border-transparent bg-ink/10 text-ink"
-              }`}
-            >
-              <span aria-hidden className="h-2 w-2 rounded-full bg-ink/35" />
-              Private
-            </button>
-          ) : null}
-        </div>
-      </fieldset>
-
-      <fieldset className="min-w-0 border-0 p-0">
-        <legend className="text-xs text-muted">Mini networks</legend>
-        {networks.length > 0 ? (
-          <div className="mt-2 flex flex-wrap gap-2">
-            {networks.map((network) => {
-              const on = !filters.hiddenNetworks.includes(network.id);
-              return (
-                <button
-                  key={network.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() =>
-                    onChange({
-                      ...filters,
-                      hiddenNetworks: on
-                        ? [...filters.hiddenNetworks, network.id]
-                        : filters.hiddenNetworks.filter((id) => id !== network.id),
-                    })
-                  }
-                  className={`inline-flex h-10 items-center gap-2 rounded-full border px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
-                    on ? "border-transparent text-ink shadow-[0_4px_14px_rgba(90,70,120,0.08)]" : "border-line bg-white/40 text-muted"
-                  }`}
-                  style={on ? { backgroundColor: tint(network.color) } : undefined}
-                >
-                  <span aria-hidden className="h-2 w-2 rounded-full" style={{ backgroundColor: network.color, opacity: on ? 1 : 0.45 }} />
-                  {network.name}
-                </button>
-              );
-            })}
+              />
+            ))}
+            {hasPrivate ? (
+              <CountChip
+                on={!filters.hidePrivate}
+                color="#6d727c"
+                label="Private"
+                count={countPeople(nodes, (node) => node.private)}
+                onClick={() => onChange({ ...filters, hidePrivate: !filters.hidePrivate })}
+              />
+            ) : null}
           </div>
-        ) : (
-          <p className="mt-2 text-sm text-muted">None yet.</p>
-        )}
-        <NewMiniNetwork />
-      </fieldset>
+        </fieldset>
 
-      <div className="border-t border-line/80 pt-4">
+        <MiniNetworkBoard
+          networks={networks}
+          people={people}
+          focusedIds={filters.focusNetworks}
+          onToggleFocus={(networkId) =>
+            onChange({
+              ...filters,
+              focusNetworks: filters.focusNetworks.includes(networkId)
+                ? filters.focusNetworks.filter((id) => id !== networkId)
+                : [...filters.focusNetworks, networkId],
+            })
+          }
+        />
+
+        <p className="text-xs leading-relaxed text-muted">
+          Solid lines are people you've met. Dashed lines are people you could reach through them.
+        </p>
+      </div>
+
+      <div className="shrink-0 border-t border-line/80 pt-3">
         <p className="text-sm text-ink">
           Showing {shown} of {total} {total === 1 ? "person" : "people"}
         </p>
-        <p className="mt-2 text-xs leading-relaxed text-muted">
-          Solid lines are people you've met. Dashed lines are people you could reach through them.
-        </p>
-        {changed ? (
-          <button
-            type="button"
-            onClick={() => onChange(DEFAULT_FILTERS)}
-            className="mt-3 text-sm text-blue underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
-          >
-            Clear
-          </button>
-        ) : null}
+        <button
+          type="button"
+          onClick={() => onChange(DEFAULT_FILTERS)}
+          disabled={!changed}
+          className="mt-2 text-sm text-blue underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue disabled:text-muted disabled:no-underline"
+        >
+          Reset
+        </button>
         <button
           type="button"
           onClick={onCloseSheet}
-          className="mt-4 inline-flex h-11 w-full items-center justify-center rounded-2xl bg-ink text-sm text-white [@media(min-width:880px)_and_(min-height:640px)]:hidden"
+          className="mt-3 inline-flex h-11 w-full items-center justify-center rounded-2xl bg-ink text-sm text-white [@media(min-width:880px)_and_(min-height:640px)]:hidden"
         >
           Done
         </button>
       </div>
     </div>
+  );
+}
+
+function CountChip({
+  on,
+  color,
+  label,
+  count,
+  onClick,
+}: {
+  on: boolean;
+  color: string;
+  label: string;
+  count: number;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`inline-flex h-10 items-center gap-1.5 rounded-full border px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
+        on ? "border-transparent text-white shadow-[0_4px_14px_rgba(90,70,120,0.12)]" : "border-line bg-white/55 text-muted"
+      }`}
+      style={on ? { backgroundColor: color } : undefined}
+    >
+      {on ? (
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden className="shrink-0">
+          <path d="M2 6.2 4.6 8.8 10 3.2" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      ) : (
+        <span aria-hidden className="h-2 w-2 shrink-0 rounded-full opacity-40" style={{ backgroundColor: color }} />
+      )}
+      <span className="truncate">{label}</span>
+      <span className={`tabular-nums ${on ? "text-white/85" : ""}`}>{count}</span>
+    </button>
   );
 }
 
@@ -430,12 +450,32 @@ function filterGraph(scene: LaidOutGraph, filters: Filters): LaidOutGraph {
       }
     }
   }
+  applyQuery(scene, visible, filters.query);
   return {
     nodes: scene.nodes.filter((node) => visible.has(node.id)),
     edges: scene.edges.filter((edge) => visible.has(edge.fromId) && visible.has(edge.toId)),
     viewBox: scene.viewBox,
     networks: scene.networks,
   };
+}
+
+function applyQuery(scene: LaidOutGraph, visible: Set<string>, query: string) {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return;
+  const matched = new Set<string>();
+  for (const node of scene.nodes) {
+    if (!visible.has(node.id)) continue;
+    if (node.role === "viewer" || node.name.toLowerCase().includes(needle)) matched.add(node.id);
+  }
+  for (const node of scene.nodes) {
+    if (!matched.has(node.id) || node.role !== "dotted") continue;
+    for (const edge of scene.edges) {
+      if (edge.kind === "dotted" && edge.toId === node.id && visible.has(edge.fromId)) matched.add(edge.fromId);
+    }
+  }
+  for (const id of [...visible]) {
+    if (!matched.has(id)) visible.delete(id);
+  }
 }
 
 function peopleIn(nodes: LaidOutNode[]): Set<string> {
@@ -447,8 +487,29 @@ function peopleIn(nodes: LaidOutNode[]): Set<string> {
   return ids;
 }
 
+function peopleOnGraph(nodes: LaidOutNode[]): { id: string; name: string }[] {
+  const people: { id: string; name: string }[] = [];
+  const seen = new Set<string>();
+  for (const node of nodes) {
+    if (!node.personId || node.role === "viewer" || node.role === "hub" || node.role === "member") continue;
+    if (seen.has(node.personId)) continue;
+    seen.add(node.personId);
+    people.push({ id: node.personId, name: node.name });
+  }
+  people.sort((a, b) => a.name.localeCompare(b.name));
+  return people;
+}
+
+function countPeople(nodes: LaidOutNode[], match: (node: LaidOutNode) => boolean): number {
+  const ids = new Set<string>();
+  for (const node of nodes) {
+    if (!node.personId || node.role === "viewer" || node.role === "hub" || !match(node)) continue;
+    ids.add(node.personId);
+  }
+  return ids.size;
+}
+
 function keepNode(node: LaidOutNode, filters: Filters): boolean {
-  if (node.networkId) return !filters.hiddenNetworks.includes(node.networkId);
   if (node.role === "viewer") return true;
   if (filters.people === "close" && !node.closeFriend) return false;
   if (filters.reach === "mine" && node.role === "dotted") return false;
@@ -459,19 +520,15 @@ function keepNode(node: LaidOutNode, filters: Filters): boolean {
 
 function sameFilters(a: Filters, b: Filters): boolean {
   return (
+    a.query === b.query &&
     a.reach === b.reach &&
     a.people === b.people &&
     a.hidePrivate === b.hidePrivate &&
     a.hiddenEvents.length === b.hiddenEvents.length &&
     a.hiddenEvents.every((id) => b.hiddenEvents.includes(id)) &&
-    a.hiddenNetworks.length === b.hiddenNetworks.length &&
-    a.hiddenNetworks.every((id) => b.hiddenNetworks.includes(id))
+    a.focusNetworks.length === b.focusNetworks.length &&
+    a.focusNetworks.every((id) => b.focusNetworks.includes(id))
   );
-}
-
-function tint(color: string): string {
-  if (/^#[0-9a-fA-F]{6}$/.test(color)) return `${color}2e`;
-  return "rgba(255,255,255,0.9)";
 }
 
 function viewHref(view: "graph" | "table", connectError?: string): string {

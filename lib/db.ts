@@ -922,6 +922,32 @@ export async function setMiniNetworkMember(
   });
 }
 
+export async function renameMiniNetwork(
+  ownerId: string,
+  networkId: string,
+  rawName: string,
+): Promise<"ok" | "name" | "duplicate" | "missing"> {
+  const name = rawName.trim().replace(/\s+/g, " ");
+  if (name.length < 1 || name.length > 32) return "name";
+  await ensureMiniNetworks();
+  return transaction(async (sql) => {
+    const network = await queryOne(
+      `SELECT 1 AS ok FROM mini_networks WHERE id = $1 AND owner_id = $2`,
+      [networkId, ownerId],
+      sql,
+    );
+    if (!network) return "missing";
+    const clash = await queryOne(
+      `SELECT 1 AS ok FROM mini_networks WHERE owner_id = $1 AND lower(name) = lower($2) AND id != $3`,
+      [ownerId, name, networkId],
+      sql,
+    );
+    if (clash) return "duplicate";
+    await execute(`UPDATE mini_networks SET name = $1 WHERE id = $2 AND owner_id = $3`, [name, networkId, ownerId], sql);
+    return "ok";
+  });
+}
+
 export async function deleteMiniNetwork(ownerId: string, networkId: string): Promise<"ok" | "missing"> {
   await ensureMiniNetworks();
   const count = await execute(
