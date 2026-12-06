@@ -98,7 +98,15 @@ export type User = {
   created_at: string;
 };
 
-export const SWITCHER_IDS = ["user_sarah", "user_john"] as const;
+export const SWITCHER_IDS = [
+  "user_sarah",
+  "user_john",
+  "user_maya",
+  "user_elena",
+  "user_ruth",
+  "user_owen",
+  "user_lina",
+] as const;
 
 const USER_COLUMNS = `id, name, email, linkedin_url, industry, title, created_at`;
 
@@ -127,8 +135,8 @@ export async function getSwitcherUsers(): Promise<User[]> {
   const rows = await query<User>(
     `SELECT ${USER_COLUMNS}
      FROM users
-     WHERE id IN ($1, $2)`,
-    [SWITCHER_IDS[0], SWITCHER_IDS[1]],
+     WHERE id IN (${SWITCHER_IDS.map((_, index) => `$${index + 1}`).join(", ")})`,
+    [...SWITCHER_IDS],
   );
   const byId = new Map(rows.map((user) => [user.id, user]));
   return SWITCHER_IDS.map((id) => {

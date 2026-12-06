@@ -18,8 +18,12 @@ html {
 }
 
 body {
+  min-height: 100dvh;
   background-color: #f8f4f6;
   color: var(--color-ink);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 body::before,

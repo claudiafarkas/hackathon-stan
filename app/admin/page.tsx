@@ -19,7 +19,7 @@ export default async function AdminPage({
 
   return (
     <div className="min-h-dvh bg-paper">
-      <header className="flex items-center justify-between px-5 py-4 sm:px-8">
+      <header className="flex items-center justify-between px-5 pt-[max(1rem,env(safe-area-inset-top))] pb-4 sm:px-8">
         <Link href="/" className="text-base font-semibold tracking-tight">
           LinkUp
         </Link>

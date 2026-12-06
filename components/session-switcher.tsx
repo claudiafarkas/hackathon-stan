@@ -15,7 +15,7 @@ export function SessionSwitcher({
   const signedIn = people.some((person) => person.id === currentUserId);
 
   return (
-    <form action={signIn} className="flex items-center">
+    <form action={signIn} className="flex w-max items-center">
       <span id="session-switcher-label" className="sr-only">
         {signedIn ? "Signed in as" : "Sign in as"}
       </span>

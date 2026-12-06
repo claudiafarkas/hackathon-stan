@@ -24,7 +24,7 @@ export function AppHeader({
   const firstName = currentUserName?.split(" ")[0] ?? "";
 
   return (
-    <header className="sticky top-0 z-30 overflow-hidden border-b border-white/50">
+    <header className="sticky top-0 z-30 overflow-hidden border-b border-white/50 pt-[env(safe-area-inset-top)]">
       <div aria-hidden className="banner-wash absolute inset-0" />
       <div aria-hidden className="absolute inset-0 bg-white/25 backdrop-blur-md" />
       <div className="relative flex w-full flex-nowrap items-center justify-start gap-2 px-3 py-2 sm:gap-3 sm:px-5 sm:py-3">
@@ -48,7 +48,9 @@ export function AppHeader({
           </span>
         </div>
         {mode === "demo" ? (
-          <SessionSwitcher people={people} currentUserId={currentUserId} />
+          <div className="min-w-0 flex-1 overflow-x-auto">
+            <SessionSwitcher people={people} currentUserId={currentUserId} />
+          </div>
         ) : currentUserName ? (
           <span className="truncate text-xs text-muted sm:text-sm">{firstName}</span>
         ) : null}

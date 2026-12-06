@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 
@@ -9,9 +9,22 @@ const inter = Inter({
 
 export const preferredRegion = "pdx1";
 
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#f8f4f6",
+};
+
 export const metadata: Metadata = {
   title: "LinkUp",
   description: "A personal connection graph.",
+  applicationName: "LinkUp",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "LinkUp",
+  },
 };
 
 export default function RootLayout({

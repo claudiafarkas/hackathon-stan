@@ -483,6 +483,18 @@ export function GraphCanvas({
                 >
                   (You)
                 </text>
+              ) : degreeCaption(node) ? (
+                <text
+                  x={node.labelX}
+                  y={node.labelY + 14}
+                  textAnchor={node.labelAnchor}
+                  dominantBaseline="central"
+                  fontSize={11}
+                  fontFamily="inherit"
+                  className="pointer-events-none fill-muted"
+                >
+                  {degreeCaption(node)}
+                </text>
               ) : null}
             </g>
           );
@@ -670,7 +682,7 @@ function BubbleTag({ label, value }: { label: string; value: string }) {
 }
 
 function hitBox(node: LaidOutNode): { x: number; y: number; width: number; height: number } {
-  const labelWidth = Math.max(48, node.name.length * 6.4);
+  const labelWidth = Math.max(108, node.name.length * 6.4);
   const left =
     node.labelAnchor === "start"
       ? node.labelX
@@ -681,7 +693,7 @@ function hitBox(node: LaidOutNode): { x: number; y: number; width: number; heigh
   const x = Math.min(node.x - node.radius, left) - 6;
   const y = Math.min(node.y - node.radius, node.labelY - 10) - 4;
   const maxX = Math.max(node.x + node.radius, right) + 6;
-  const maxY = Math.max(node.y + node.radius, node.labelY + 10) + 4;
+  const maxY = Math.max(node.y + node.radius, node.labelY + 24) + 4;
   return { x, y, width: maxX - x, height: maxY - y };
 }
 
@@ -731,8 +743,7 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
     if (node.role === "viewer") return "You. Arrow keys move between people.";
     if (node.role === "hub") return node.networkName ?? node.name;
     if (node.role === "member" && node.networkName) return `${node.name} · ${node.networkName}`;
-    const detail = separationPhrase(scene, node);
-    const base = node.eventName ? `${node.name} · ${detail} · ${node.eventName}` : `${node.name} · ${detail}`;
+    const base = node.eventName ? `${node.name} · ${node.eventName}` : node.name;
     const membership = scene.networks
       .filter((network) => node.personId && network.memberIds.includes(node.personId))
       .map((network) => network.name);
@@ -745,7 +756,7 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
   if (!from || !to) return null;
   if (edge.kind === "network") return to.networkName ? `${to.name} · ${to.networkName}` : to.name;
   const further = to.degree >= from.degree ? to : from;
-  const kind = edge.kind === "pending" ? "Not connected yet" : separationPhrase(scene, further);
+  const kind = edge.kind === "pending" ? "Not connected yet" : distancePhrase(further);
   return to.eventName
     ? `${from.name} — ${to.name} · ${kind} · ${to.eventName}`
     : `${from.name} — ${to.name} · ${kind}`;
@@ -756,18 +767,29 @@ function hollowNode(node: LaidOutNode): boolean {
   return node.linkKind === "potential";
 }
 
+function degreeCaption(node: LaidOutNode): string | null {
+  if (node.role === "hub" || node.role === "member" || node.role === "viewer") return null;
+  if (node.role === "pending" || node.linkKind === "pending") return "(Not connected yet)";
+  const steps = Math.max(node.degree, 1);
+  return `(${steps} ${steps === 1 ? "degree" : "degrees"} away)`;
+}
+
+function distancePhrase(node: LaidOutNode): string {
+  return degreeCaption(node)?.replace(/[()]/g, "") ?? roleLabel(node);
+}
+
 function roleLabel(node: LaidOutNode): string {
   if (node.role === "hub") return "Mini network";
   if (node.role === "member") return node.networkName ? `In ${node.networkName}` : "Mini network";
   if (node.role === "viewer" || node.linkKind === "you") return "You";
-  if (node.role === "pending" || node.linkKind === "pending") return "Not connected yet";
-  const apart = `${Math.max(node.degree, 1)} apart`;
-  if (node.linkKind === "potential") return apart;
-  if (node.degree > 1) return `${apart} · Real`;
-  if (node.private && node.closeFriend) return `${apart} · Close friend`;
-  if (node.private) return `${apart} · Private`;
-  if (node.closeFriend) return `${apart} · Close friend`;
-  return apart;
+  const away = distancePhrase(node);
+  if (node.role === "pending" || node.linkKind === "pending") return away;
+  if (node.linkKind === "potential") return away;
+  if (node.degree > 1) return `${away} · Real`;
+  if (node.private && node.closeFriend) return `${away} · Close friend`;
+  if (node.private) return `${away} · Private`;
+  if (node.closeFriend) return `${away} · Close friend`;
+  return away;
 }
 
 function separationPhrase(scene: LaidOutGraph, node: LaidOutNode): string {

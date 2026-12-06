@@ -148,6 +148,24 @@ const USERS = [
   person("user_noah", "Noah Grant", "noah.grant", "Media", "Photographer"),
   person("user_iris", "Iris Cho", "iris.cho", "Design", "Florist"),
   person("user_sam", "Sam Ortiz", "sam.ortiz", "Media", "Producer"),
+  person("user_ruth", "Ruth Okonkwo", "ruth.okonkwo", "Climate", "Program Lead"),
+  person("user_owen", "Owen Blake", "owen.blake", "Finance", "Analyst"),
+  person("user_lina", "Lina Berg", "lina.berg", "Design", "Architect"),
+  person("user_jonah", "Jonah Park", "jonah.park", "Tech", "Researcher"),
+  person("user_hana", "Hana Iwasaki", "hana.iwasaki", "Design", "Illustrator"),
+  person("user_ada", "Adaeze Nwosu", "adaeze.nwosu", "Tech", "Product Manager"),
+  person("user_felix", "Felix Moreau", "felix.moreau", "Design", "Brand Designer"),
+  person("user_nora", "Nora Lind", "nora.lind", "Media", "Writer"),
+  person("user_hugo", "Hugo Santos", "hugo.santos", "Finance", "Advisor"),
+  person("user_mina", "Mina Cho", "mina.cho", "Health", "Researcher"),
+  person("user_paul", "Paul Reeves", "paul.reeves", "Education", "Coach"),
+  person("user_nina", "Nina Voss", "nina.voss", "Hospitality", "Host"),
+  person("user_declan", "Declan Walsh", "declan.walsh", "Climate", "Organizer"),
+  person("user_sora", "Sora Kim", "sora.kim", "Tech", "Founder"),
+  person("user_reid", "Reid Alvarez", "reid.alvarez", "Health", "Nurse"),
+  person("user_ines", "Ines Duarte", "ines.duarte", "Design", "Set Designer"),
+  person("user_marco", "Marco Bell", "marco.bell", "Hospitality", "Sommelier"),
+  person("user_yasmin", "Yasmin Ali", "yasmin.ali", "Climate", "Analyst"),
 ];
 
 const EVENTS = [
@@ -171,6 +189,36 @@ const EVENTS = [
     source: "ics",
     created_at: "2026-11-01T15:00:00.000Z",
   },
+  {
+    id: "event_roof_picnic",
+    luma_url: null,
+    name: "Roof Picnic",
+    starts_at: "2026-09-12T16:00:00.000Z",
+    ends_at: "2026-09-12T20:00:00.000Z",
+    location: "The Roof, 40 Bond Street",
+    source: "ics",
+    created_at: "2026-09-01T15:00:00.000Z",
+  },
+  {
+    id: "event_founders_breakfast",
+    luma_url: null,
+    name: "Founders Breakfast",
+    starts_at: "2026-10-08T13:00:00.000Z",
+    ends_at: "2026-10-08T15:00:00.000Z",
+    location: "Cafe Select, 212 Lafayette",
+    source: "ics",
+    created_at: "2026-09-20T15:00:00.000Z",
+  },
+  {
+    id: "event_kitchen_table",
+    luma_url: null,
+    name: "Kitchen Table",
+    starts_at: "2026-11-28T23:00:00.000Z",
+    ends_at: "2026-11-29T02:00:00.000Z",
+    location: "Elena's, 11 Kenmare",
+    source: "ics",
+    created_at: "2026-11-10T15:00:00.000Z",
+  },
 ];
 
 const PARTICIPATIONS = [
@@ -188,6 +236,36 @@ const PARTICIPATIONS = [
   participation("user_noah", "event_river_walk", "2026-11-02T16:35:00.000Z"),
   participation("user_iris", "event_river_walk", "2026-11-02T16:40:00.000Z"),
   participation("user_sam", "event_river_walk", "2026-11-02T16:45:00.000Z"),
+  participation("user_sarah", "event_roof_picnic", "2026-09-02T16:00:00.000Z"),
+  participation("user_maya", "event_roof_picnic", "2026-09-02T16:05:00.000Z"),
+  participation("user_leo", "event_roof_picnic", "2026-09-02T16:10:00.000Z"),
+  participation("user_lina", "event_roof_picnic", "2026-09-02T16:15:00.000Z"),
+  participation("user_paul", "event_roof_picnic", "2026-09-02T16:20:00.000Z"),
+  participation("user_mina", "event_roof_picnic", "2026-09-02T16:25:00.000Z"),
+  participation("user_jonah", "event_roof_picnic", "2026-09-02T16:30:00.000Z"),
+  participation("user_hana", "event_roof_picnic", "2026-09-02T16:35:00.000Z"),
+  participation("user_sarah", "event_founders_breakfast", "2026-09-21T16:00:00.000Z"),
+  participation("user_john", "event_founders_breakfast", "2026-09-21T16:05:00.000Z"),
+  participation("user_maya", "event_founders_breakfast", "2026-09-21T16:10:00.000Z"),
+  participation("user_ruth", "event_founders_breakfast", "2026-09-21T16:15:00.000Z"),
+  participation("user_ada", "event_founders_breakfast", "2026-09-21T16:20:00.000Z"),
+  participation("user_felix", "event_founders_breakfast", "2026-09-21T16:25:00.000Z"),
+  participation("user_declan", "event_founders_breakfast", "2026-09-21T16:30:00.000Z"),
+  participation("user_hugo", "event_founders_breakfast", "2026-09-21T16:35:00.000Z"),
+  participation("user_owen", "event_river_walk", "2026-11-02T16:50:00.000Z"),
+  participation("user_reid", "event_river_walk", "2026-11-02T16:55:00.000Z"),
+  participation("user_lina", "event_kitchen_table", "2026-11-11T16:00:00.000Z"),
+  participation("user_elena", "event_kitchen_table", "2026-11-11T16:05:00.000Z"),
+  participation("user_priya", "event_kitchen_table", "2026-11-11T16:10:00.000Z"),
+  participation("user_marco", "event_kitchen_table", "2026-11-11T16:15:00.000Z"),
+  participation("user_yasmin", "event_kitchen_table", "2026-11-11T16:20:00.000Z"),
+  participation("user_ines", "event_kitchen_table", "2026-11-11T16:25:00.000Z"),
+  participation("user_sora", "event_kitchen_table", "2026-11-11T16:30:00.000Z"),
+  participation("user_ruth", "event_studio_night", "2026-11-21T16:20:00.000Z"),
+  participation("user_nora", "event_studio_night", "2026-11-21T16:25:00.000Z"),
+  participation("user_nina", "event_studio_night", "2026-11-21T16:30:00.000Z"),
+  participation("user_ada", "event_studio_night", "2026-11-21T16:35:00.000Z"),
+  participation("user_hugo", "event_studio_night", "2026-11-21T16:40:00.000Z"),
 ];
 
 const CONNECTIONS = [
@@ -299,6 +377,206 @@ const CONNECTIONS = [
     createdAt: "2026-11-21T18:00:00.000Z",
     confirmedAt: "2026-11-21T18:30:00.000Z",
   }),
+  connection({
+    id: "conn_sarah_lina",
+    left: "user_sarah",
+    right: "user_lina",
+    requestedBy: "user_sarah",
+    eventId: "event_roof_picnic",
+    createdAt: "2026-09-20T18:00:00.000Z",
+    confirmedAt: "2026-09-20T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_sarah_sora",
+    left: "user_sarah",
+    right: "user_sora",
+    requestedBy: "user_sora",
+    eventId: null,
+    createdAt: "2026-11-10T18:00:00.000Z",
+    confirmedAt: "2026-11-10T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_leo_jonah",
+    left: "user_leo",
+    right: "user_jonah",
+    requestedBy: "user_leo",
+    eventId: "event_roof_picnic",
+    createdAt: "2026-09-13T18:00:00.000Z",
+    confirmedAt: "2026-09-13T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_sarah_jonah",
+    left: "user_sarah",
+    right: "user_jonah",
+    requestedBy: "user_sarah",
+    eventId: "event_roof_picnic",
+    createdAt: "2026-11-01T18:00:00.000Z",
+    confirmedAt: "2026-11-01T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_jonah_hana",
+    left: "user_jonah",
+    right: "user_hana",
+    requestedBy: "user_jonah",
+    eventId: "event_roof_picnic",
+    createdAt: "2026-09-14T18:00:00.000Z",
+    confirmedAt: "2026-09-14T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_maya_paul",
+    left: "user_maya",
+    right: "user_paul",
+    requestedBy: "user_maya",
+    eventId: "event_roof_picnic",
+    createdAt: "2026-09-12T18:00:00.000Z",
+    confirmedAt: "2026-09-12T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_maya_mina",
+    left: "user_maya",
+    right: "user_mina",
+    requestedBy: "user_maya",
+    eventId: "event_roof_picnic",
+    createdAt: "2026-09-13T19:00:00.000Z",
+    confirmedAt: "2026-09-13T19:30:00.000Z",
+  }),
+  connection({
+    id: "conn_maya_felix",
+    left: "user_maya",
+    right: "user_felix",
+    requestedBy: "user_felix",
+    eventId: "event_founders_breakfast",
+    createdAt: "2026-10-09T15:00:00.000Z",
+    confirmedAt: "2026-10-09T15:30:00.000Z",
+  }),
+  connection({
+    id: "conn_maya_hugo",
+    left: "user_maya",
+    right: "user_hugo",
+    requestedBy: "user_hugo",
+    eventId: "event_studio_night",
+    createdAt: "2026-12-01T12:00:00.000Z",
+    confirmedAt: "2026-12-01T12:30:00.000Z",
+  }),
+  connection({
+    id: "conn_maya_ada",
+    left: "user_maya",
+    right: "user_ada",
+    requestedBy: "user_ada",
+    eventId: "event_studio_night",
+    createdAt: "2026-12-01T18:00:00.000Z",
+    confirmedAt: "2026-12-01T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_maya_declan",
+    left: "user_maya",
+    right: "user_declan",
+    requestedBy: "user_maya",
+    eventId: "event_founders_breakfast",
+    createdAt: "2026-12-02T18:00:00.000Z",
+    confirmedAt: "2026-12-02T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_ben_reid",
+    left: "user_ben",
+    right: "user_reid",
+    requestedBy: "user_ben",
+    eventId: "event_river_walk",
+    createdAt: "2026-11-17T18:00:00.000Z",
+    confirmedAt: "2026-11-17T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_ruth_felix",
+    left: "user_ruth",
+    right: "user_felix",
+    requestedBy: "user_ruth",
+    eventId: "event_founders_breakfast",
+    createdAt: "2026-10-08T18:00:00.000Z",
+    confirmedAt: "2026-10-08T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_ruth_nora",
+    left: "user_ruth",
+    right: "user_nora",
+    requestedBy: "user_nora",
+    eventId: "event_studio_night",
+    createdAt: "2026-12-03T18:00:00.000Z",
+    confirmedAt: "2026-12-03T18:30:00.000Z",
+  }),
+  connection({
+    id: "conn_lina_ines",
+    left: "user_lina",
+    right: "user_ines",
+    requestedBy: "user_lina",
+    eventId: "event_kitchen_table",
+    createdAt: "2026-11-28T18:00:00.000Z",
+    confirmedAt: "2026-11-28T18:30:00.000Z",
+    leftPublic: false,
+    rightPublic: false,
+    leftClose: true,
+  }),
+  connection({
+    id: "conn_lina_marco",
+    left: "user_lina",
+    right: "user_marco",
+    requestedBy: "user_marco",
+    eventId: "event_kitchen_table",
+    createdAt: "2026-11-28T19:00:00.000Z",
+    confirmedAt: "2026-11-28T19:30:00.000Z",
+    leftPublic: false,
+    rightPublic: false,
+  }),
+  connection({
+    id: "conn_lina_yasmin",
+    left: "user_lina",
+    right: "user_yasmin",
+    requestedBy: "user_lina",
+    eventId: "event_kitchen_table",
+    createdAt: "2026-11-29T15:00:00.000Z",
+    confirmedAt: "2026-11-29T15:30:00.000Z",
+    leftPublic: false,
+    rightPublic: false,
+  }),
+  connection({
+    id: "conn_sarah_ruth",
+    left: "user_sarah",
+    right: "user_ruth",
+    requestedBy: "user_sarah",
+    eventId: null,
+    createdAt: "2026-12-04T18:00:00.000Z",
+    confirmedAt: null,
+    status: "pending",
+  }),
+  connection({
+    id: "conn_owen_john",
+    left: "user_owen",
+    right: "user_john",
+    requestedBy: "user_owen",
+    eventId: null,
+    createdAt: "2026-11-16T22:00:00.000Z",
+    confirmedAt: null,
+    status: "pending",
+  }),
+  connection({
+    id: "conn_sarah_nina",
+    left: "user_sarah",
+    right: "user_nina",
+    requestedBy: "user_sarah",
+    eventId: null,
+    createdAt: "2026-12-04T19:00:00.000Z",
+    confirmedAt: null,
+    status: "pending",
+  }),
+  connection({
+    id: "conn_sarah_declan",
+    left: "user_sarah",
+    right: "user_declan",
+    requestedBy: "user_sarah",
+    eventId: null,
+    createdAt: "2026-10-10T18:00:00.000Z",
+    confirmedAt: null,
+    status: "declined",
+  }),
 ];
 
 function person(id: string, name: string, slug: string, industry: string, title: string) {
@@ -353,7 +631,7 @@ async function ensurePlayCast(): Promise<void> {
       `INSERT INTO connections (
          id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at,
          user_a_public, user_b_public, user_a_close, user_b_close
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, TRUE, FALSE, FALSE)
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        ON CONFLICT (user_a_id, user_b_id) DO NOTHING`,
       [
         row.id,
@@ -364,6 +642,10 @@ async function ensurePlayCast(): Promise<void> {
         row.event_id,
         row.created_at,
         row.confirmed_at,
+        row.user_a_public,
+        row.user_b_public,
+        row.user_a_close,
+        row.user_b_close,
       ],
     );
   }
@@ -382,6 +664,7 @@ async function backfillProfileFields(): Promise<void> {
 
 async function backfillSeedVisibility(): Promise<void> {
   for (const row of CONNECTIONS) {
+    if (!row.user_a_public || !row.user_b_public) continue;
     await execute(
       `UPDATE connections
        SET user_a_public = TRUE, user_b_public = TRUE
@@ -457,7 +740,7 @@ async function insertSeed(sql: Queryable): Promise<void> {
       `INSERT INTO connections (
          id, user_a_id, user_b_id, requested_by, status, event_id, created_at, confirmed_at,
          user_a_public, user_b_public, user_a_close, user_b_close
-       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, TRUE, TRUE, FALSE, FALSE)`,
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
       [
         row.id,
         row.user_a_id,
@@ -467,6 +750,10 @@ async function insertSeed(sql: Queryable): Promise<void> {
         row.event_id,
         row.created_at,
         row.confirmed_at,
+        row.user_a_public,
+        row.user_b_public,
+        row.user_a_close,
+        row.user_b_close,
       ],
       sql,
     );
@@ -487,24 +774,39 @@ function connection(input: {
   left: string;
   right: string;
   requestedBy: string;
-  eventId: string;
+  eventId: string | null;
   createdAt: string;
-  confirmedAt: string;
+  confirmedAt: string | null;
+  status?: "pending" | "confirmed" | "declined";
+  leftPublic?: boolean;
+  rightPublic?: boolean;
+  leftClose?: boolean;
+  rightClose?: boolean;
 }) {
   if (input.left === input.right) {
     throw new Error(`Connection ${input.id} pairs a person with themselves`);
   }
+  const status = input.status ?? "confirmed";
   const [userAId, userBId] =
     input.left < input.right ? [input.left, input.right] : [input.right, input.left];
+  const leftIsA = input.left < input.right;
+  const leftPublic = input.leftPublic ?? status === "confirmed";
+  const rightPublic = input.rightPublic ?? status === "confirmed";
+  const leftClose = input.leftClose ?? false;
+  const rightClose = input.rightClose ?? false;
 
   return {
     id: input.id,
     user_a_id: userAId,
     user_b_id: userBId,
     requested_by: input.requestedBy,
-    status: "confirmed",
+    status,
     event_id: input.eventId,
     created_at: input.createdAt,
-    confirmed_at: input.confirmedAt,
+    confirmed_at: status === "confirmed" ? input.confirmedAt : null,
+    user_a_public: leftIsA ? leftPublic : rightPublic,
+    user_b_public: leftIsA ? rightPublic : leftPublic,
+    user_a_close: leftIsA ? leftClose : rightClose,
+    user_b_close: leftIsA ? rightClose : leftClose,
   };
 }

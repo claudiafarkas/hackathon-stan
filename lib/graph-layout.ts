@@ -380,7 +380,7 @@ function viewBoxFor(nodes: LaidOutNode[]): string {
   let maxX = -Infinity;
   let maxY = -Infinity;
   for (const node of nodes) {
-    const labelWidth = Math.max(48, node.name.length * 6.6);
+    const labelWidth = Math.max(108, node.name.length * 6.6);
     const labelLeft =
       node.labelAnchor === "start"
         ? node.labelX
@@ -396,7 +396,7 @@ function viewBoxFor(nodes: LaidOutNode[]): string {
     minX = Math.min(minX, node.x - node.radius, labelLeft);
     maxX = Math.max(maxX, node.x + node.radius, labelRight);
     minY = Math.min(minY, node.y - node.radius, node.labelY - 8);
-    maxY = Math.max(maxY, node.y + node.radius, node.labelY + 8);
+    maxY = Math.max(maxY, node.y + node.radius, node.labelY + 24);
   }
   if (!Number.isFinite(minX)) return "-200 -200 400 400";
   const left = round(minX - BOUNDS_PAD);
