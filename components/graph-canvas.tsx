@@ -48,8 +48,17 @@ export function GraphCanvas({
   const selected = scene.nodes.find((node) => node.id === selectedId) ?? null;
   const pointed: HoverTarget = hover ?? (selected ? { kind: "node", id: selected.id } : null);
   const focus = focusOf(scene, pointed);
-  const caption = hoverCaption(scene, pointed) ?? "Arrow keys move between people.";
+  const [keyboardHint, setKeyboardHint] = useState(false);
+  const caption = hoverCaption(scene, pointed) ?? (keyboardHint ? "Arrow keys move between people." : null);
   const emphasisIds = emphasis && emphasis.length > 0 ? new Set(emphasis) : null;
+
+  useEffect(() => {
+    const media = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const apply = () => setKeyboardHint(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -213,8 +222,7 @@ export function GraphCanvas({
       const box = frame.getBoundingClientRect();
       const viewBox = svg?.viewBox.baseVal;
       if (!svg || !viewBox?.width || !viewBox.height || box.height < 1) return;
-      const landscape = box.height < 520 && box.width / box.height > viewBox.width / viewBox.height;
-      svg.setAttribute("preserveAspectRatio", landscape ? "none" : "xMidYMid meet");
+      svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
       const fit = Math.min(box.width / viewBox.width, box.height / viewBox.height);
       const panNow = panRef.current;
       if (box.width < 800 && Math.abs(zoomRef.current - 1) < 0.02 && panNow.x === 0 && panNow.y === 0) {
@@ -500,14 +508,16 @@ export function GraphCanvas({
           );
         })}
       </svg>
-      <p
-        aria-live="polite"
-        className={`pointer-events-none absolute bottom-3 left-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl border border-white/80 bg-white/80 px-3 py-2 text-xs shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl ${
-          pointed ? "text-ink" : "text-muted"
-        }`}
-      >
-        {caption}
-      </p>
+      {caption ? (
+        <p
+          aria-live="polite"
+          className={`pointer-events-none absolute bottom-3 left-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl border border-white/80 bg-white/80 px-3 py-2 text-xs shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl ${
+            pointed ? "text-ink" : "text-muted"
+          }`}
+        >
+          {caption}
+        </p>
+      ) : null}
       {selected && bubble ? (
         <ProfileBubble
           node={selected}
@@ -740,7 +750,7 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
   if (hover.kind === "node") {
     const node = scene.nodes.find((item) => item.id === hover.id);
     if (!node) return null;
-    if (node.role === "viewer") return "You. Arrow keys move between people.";
+    if (node.role === "viewer") return "You";
     if (node.role === "hub") return node.networkName ?? node.name;
     if (node.role === "member" && node.networkName) return `${node.name} · ${node.networkName}`;
     const base = node.eventName ? `${node.name} · ${node.eventName}` : node.name;

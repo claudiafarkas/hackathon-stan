@@ -270,7 +270,7 @@ function FilterControls({
         />
 
         <p className="text-xs leading-relaxed text-muted">
-          A solid line is a real connection, kept on the path you came through. A dashed line is someone you could still reach. Arrow keys move between people.
+          A solid line is a real connection, kept on the path you came through. A dashed line is someone you could still reach.
         </p>
       </div>
 

@@ -33,12 +33,12 @@ export function SessionSwitcher({
               name="userId"
               value={person.id}
               aria-pressed={selected}
-              className={`rounded-full px-2.5 py-1 text-xs transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:px-4 sm:py-1.5 sm:text-sm ${
+              className={`rounded-full px-3 py-1.5 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue min-[880px]:px-4 min-[880px]:py-1.5 ${
                 selected ? "bg-ink text-white" : "text-muted hover:text-ink"
               }`}
             >
-              <span className="sm:hidden">{person.name.split(" ")[0]}</span>
-              <span className="hidden sm:inline">{person.name}</span>
+              <span className="min-[880px]:hidden">{person.name.split(" ")[0]}</span>
+              <span className="hidden min-[880px]:inline">{person.name}</span>
             </button>
           );
         })}
