@@ -37,8 +37,9 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
   const [pixelsPerUnit, setPixelsPerUnit] = useState(1);
 
   const selected = scene.nodes.find((node) => node.id === selectedId) ?? null;
-  const focus = focusOf(scene, hover);
-  const caption = hoverCaption(scene, hover);
+  const pointed: HoverTarget = hover ?? (selected ? { kind: "node", id: selected.id } : null);
+  const focus = focusOf(scene, pointed);
+  const caption = hoverCaption(scene, pointed) ?? "Arrow keys move between people.";
   const emphasisIds = emphasis && emphasis.length > 0 ? new Set(emphasis) : null;
 
   useEffect(() => {
@@ -109,11 +110,33 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelectedId(null);
+      if (event.key === "Escape") {
+        setSelectedId(null);
+        return;
+      }
+      const direction = arrowVector(event.key);
+      if (!direction || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (
+        target instanceof Element &&
+        target.closest("input, textarea, select, [contenteditable='true'], [aria-modal='true'], [data-bubble]")
+      ) {
+        return;
+      }
+      const origin =
+        scene.nodes.find((node) => node.id === selectedId) ??
+        scene.nodes.find((node) => node.role === "viewer") ??
+        scene.nodes[0];
+      if (!origin) return;
+      const next = nearestInDirection(scene.nodes, origin, direction);
+      if (!next) return;
+      event.preventDefault();
+      setHover(null);
+      setSelectedId(next.id);
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, []);
+  }, [scene, selectedId]);
 
   useEffect(() => {
     const frame = frameRef.current;
@@ -132,6 +155,24 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
     frame.addEventListener("click", onClick);
     return () => frame.removeEventListener("click", onClick);
   }, []);
+
+  useLayoutEffect(() => {
+    if (!selected) return;
+    const frame = frameRef.current;
+    const dot = frame?.querySelector<SVGGraphicsElement>(`[data-node="${cssEscape(selected.id)}"]`);
+    if (!frame || !dot) return;
+    const frameBox = frame.getBoundingClientRect();
+    const dotBox = dot.getBoundingClientRect();
+    const margin = 72;
+    let dx = 0;
+    let dy = 0;
+    if (dotBox.left < frameBox.left + margin) dx = frameBox.left + margin - dotBox.left;
+    else if (dotBox.right > frameBox.right - margin) dx = frameBox.right - margin - dotBox.right;
+    if (dotBox.top < frameBox.top + margin) dy = frameBox.top + margin - dotBox.top;
+    else if (dotBox.bottom > frameBox.bottom - margin) dy = frameBox.bottom - margin - dotBox.bottom;
+    if (dx === 0 && dy === 0) return;
+    setPan((current) => ({ x: current.x + dx, y: current.y + dy }));
+  }, [selected]);
 
   useLayoutEffect(() => {
     if (!selected) {
@@ -296,13 +337,26 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
               onPointerEnter={(event) => showHover(event, { kind: "edge", id: key })}
               onPointerLeave={() => setHover((current) => (current?.kind === "edge" && current.id === key ? null : current))}
             >
+              {edge.kind === "solid" ? (
+                <line
+                  x1={edge.x1}
+                  y1={edge.y1}
+                  x2={edge.x2}
+                  y2={edge.y2}
+                  stroke={edge.color}
+                  strokeWidth={screenUnits(edgeWeight(edge, scene) + 4.5, pixelsPerUnit)}
+                  strokeLinecap="round"
+                  strokeOpacity={0.18}
+                  pointerEvents="none"
+                />
+              ) : null}
               <line
                 x1={edge.x1}
                 y1={edge.y1}
                 x2={edge.x2}
                 y2={edge.y2}
                 stroke={edge.color}
-                strokeWidth={screenUnits((edge.kind === "solid" || edge.kind === "network" ? 1.35 : edge.kind === "pending" ? 1.15 : 1.2) * (active ? 2.1 : 1), pixelsPerUnit)}
+                strokeWidth={screenUnits(edgeWeight(edge, scene) * (active ? 1.8 : 1), pixelsPerUnit)}
                 strokeLinecap="round"
                 strokeDasharray={edge.kind === "dotted" ? dotPattern(pixelsPerUnit) : undefined}
                 strokeOpacity={edge.opacity}
@@ -323,7 +377,7 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
           );
         })}
         {scene.nodes.map((node) => {
-          const active = hover?.kind === "node" && hover.id === node.id;
+          const active = pointed?.kind === "node" && pointed.id === node.id;
           const quiet = focus ? !focus.nodes.has(node.id) : !personLit(node, emphasisIds);
           const rings = scene.networks.filter((network) => node.personId && network.memberIds.includes(node.personId));
           return (
@@ -372,6 +426,18 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
                 strokeOpacity={node.private ? 0.4 : 1}
                 strokeWidth={screenUnits(node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25, pixelsPerUnit)}
               />
+              {node.closeFriend ? (
+                <circle
+                  cx={node.x}
+                  cy={node.y}
+                  r={node.radius + screenUnits(3.5, pixelsPerUnit)}
+                  fill="none"
+                  stroke="#2f6d66"
+                  strokeOpacity={0.9}
+                  strokeWidth={screenUnits(1.6, pixelsPerUnit)}
+                  pointerEvents="none"
+                />
+              ) : null}
               {rings.map((network, index) => (
                 <circle
                   key={network.id}
@@ -402,8 +468,8 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
       </svg>
       <p
         aria-live="polite"
-        className={`pointer-events-none absolute bottom-3 left-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl border border-white/80 bg-white/80 px-3 py-2 text-xs text-ink shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl ${
-          caption ? "" : "hidden"
+        className={`pointer-events-none absolute bottom-3 left-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl border border-white/80 bg-white/80 px-3 py-2 text-xs shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl ${
+          pointed ? "text-ink" : "text-muted"
         }`}
       >
         {caption}
@@ -585,20 +651,44 @@ type HoverTarget = { kind: "node" | "edge"; id: string } | null;
 
 function focusOf(scene: LaidOutGraph, hover: HoverTarget): { nodes: Set<string>; edges: Set<string> } | null {
   if (!hover) return null;
-  if (hover.kind === "node") {
-    const nodes = new Set([hover.id]);
-    const edges = new Set<string>();
-    for (const edge of scene.edges) {
-      if (edge.fromId !== hover.id && edge.toId !== hover.id) continue;
-      edges.add(edgeKey(edge));
-      nodes.add(edge.fromId);
-      nodes.add(edge.toId);
-    }
-    return { nodes, edges };
-  }
+  if (hover.kind === "node") return pathToYou(scene, hover.id);
   const edge = scene.edges.find((item) => edgeKey(item) === hover.id);
   if (!edge) return null;
   return { nodes: new Set([edge.fromId, edge.toId]), edges: new Set([hover.id]) };
+}
+
+function pathToYou(scene: LaidOutGraph, id: string): { nodes: Set<string>; edges: Set<string> } | null {
+  const node = scene.nodes.find((item) => item.id === id);
+  if (!node) return null;
+  const nodes = new Set<string>([id]);
+  const edges = new Set<string>();
+  const viewer = scene.nodes.find((item) => item.role === "viewer");
+  if (viewer) nodes.add(viewer.id);
+
+  if (node.role === "dotted") {
+    for (const edge of scene.edges) {
+      if (edge.kind !== "dotted" || (edge.toId !== id && edge.fromId !== id)) continue;
+      edges.add(edgeKey(edge));
+      const parentId = edge.toId === id ? edge.fromId : edge.toId;
+      nodes.add(parentId);
+      const bridge = scene.edges.find(
+        (item) =>
+          item.kind === "solid" &&
+          ((item.fromId === parentId && item.toId === viewer?.id) ||
+            (item.toId === parentId && item.fromId === viewer?.id)),
+      );
+      if (bridge) edges.add(edgeKey(bridge));
+    }
+    return { nodes, edges };
+  }
+
+  for (const edge of scene.edges) {
+    if (edge.fromId !== id && edge.toId !== id) continue;
+    edges.add(edgeKey(edge));
+    nodes.add(edge.fromId);
+    nodes.add(edge.toId);
+  }
+  return { nodes, edges };
 }
 
 function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
@@ -606,10 +696,10 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
   if (hover.kind === "node") {
     const node = scene.nodes.find((item) => item.id === hover.id);
     if (!node) return null;
-    if (node.role === "viewer") return "You";
+    if (node.role === "viewer") return "You. Arrow keys move between people.";
     if (node.role === "hub") return node.networkName ?? node.name;
     if (node.role === "member" && node.networkName) return `${node.name} · ${node.networkName}`;
-    const detail = node.role === "dotted" ? "Could reach" : node.role === "pending" ? "Pending" : roleLabel(node);
+    const detail = separationPhrase(scene, node);
     const base = node.eventName ? `${node.name} · ${detail} · ${node.eventName}` : `${node.name} · ${detail}`;
     const membership = scene.networks
       .filter((network) => node.personId && network.memberIds.includes(node.personId))
@@ -622,7 +712,8 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
   const to = scene.nodes.find((node) => node.id === edge.toId);
   if (!from || !to) return null;
   if (edge.kind === "network") return to.networkName ? `${to.name} · ${to.networkName}` : to.name;
-  const kind = edge.kind === "dotted" ? "Could reach" : edge.kind === "pending" ? "Pending" : "Met";
+  const kind =
+    edge.kind === "dotted" ? "2 apart" : edge.kind === "pending" ? "Not connected yet" : separationPhrase(scene, to.role === "viewer" ? from : to);
   return to.eventName
     ? `${from.name} — ${to.name} · ${kind} · ${to.eventName}`
     : `${from.name} — ${to.name} · ${kind}`;
@@ -632,12 +723,60 @@ function roleLabel(node: LaidOutNode): string {
   if (node.role === "hub") return "Mini network";
   if (node.role === "member") return node.networkName ? `In ${node.networkName}` : "Mini network";
   if (node.role === "viewer" || node.linkKind === "you") return "You";
-  if (node.role === "pending" || node.linkKind === "pending") return "Pending";
-  if (node.role === "dotted") return "Most recently connected";
-  if (node.private && node.closeFriend) return "Private · Close friend";
-  if (node.private) return "Private";
-  if (node.closeFriend) return "Close friend";
-  return "Confirmed";
+  if (node.role === "pending" || node.linkKind === "pending") return "Not connected yet";
+  if (node.role === "dotted") return "2 apart";
+  if (node.private && node.closeFriend) return "1 apart · Close friend";
+  if (node.private) return "1 apart · Private";
+  if (node.closeFriend) return "1 apart · Close friend";
+  return "1 apart";
+}
+
+function separationPhrase(scene: LaidOutGraph, node: LaidOutNode): string {
+  if (node.role !== "dotted") return roleLabel(node);
+  const names = scene.edges
+    .filter((edge) => edge.kind === "dotted" && (edge.toId === node.id || edge.fromId === node.id))
+    .map((edge) => (edge.toId === node.id ? edge.fromId : edge.toId))
+    .map((id) => scene.nodes.find((item) => item.id === id)?.name)
+    .filter((name): name is string => Boolean(name));
+  return names.length > 0 ? `2 apart, through ${names.join(" and ")}` : "2 apart";
+}
+
+function edgeWeight(edge: LaidOutEdge, scene: LaidOutGraph): number {
+  if (edge.kind === "dotted") return 1.05;
+  if (edge.kind === "pending") return 1.25;
+  const ends = [edge.fromId, edge.toId].map((id) => scene.nodes.find((node) => node.id === id));
+  return ends.some((node) => node?.closeFriend) ? 2.4 : 1.8;
+}
+
+function arrowVector(key: string): { x: number; y: number } | null {
+  if (key === "ArrowRight") return { x: 1, y: 0 };
+  if (key === "ArrowLeft") return { x: -1, y: 0 };
+  if (key === "ArrowUp") return { x: 0, y: -1 };
+  if (key === "ArrowDown") return { x: 0, y: 1 };
+  return null;
+}
+
+function nearestInDirection(
+  nodes: LaidOutNode[],
+  from: LaidOutNode,
+  direction: { x: number; y: number },
+): LaidOutNode | null {
+  let best: { node: LaidOutNode; score: number } | null = null;
+  let loose: { node: LaidOutNode; align: number } | null = null;
+  for (const node of nodes) {
+    if (node.id === from.id) continue;
+    const dx = node.x - from.x;
+    const dy = node.y - from.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance < 8) continue;
+    const align = (dx / distance) * direction.x + (dy / distance) * direction.y;
+    if (!loose || align > loose.align) loose = { node, align };
+    if (align < 0.4) continue;
+    const score = distance * (1.15 - align);
+    if (!best || score < best.score) best = { node, score };
+  }
+  if (best) return best.node;
+  return loose && loose.align > 0.05 ? loose.node : null;
 }
 
 function edgeKey(edge: LaidOutEdge): string {

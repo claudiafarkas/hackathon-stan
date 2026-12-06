@@ -267,7 +267,7 @@ function FilterControls({
         />
 
         <p className="text-xs leading-relaxed text-muted">
-          Solid lines are people you've met. Dashed lines are people you could reach through them.
+          A solid line is one step away. A dashed line is two steps, through someone you've met. Arrow keys move between people.
         </p>
       </div>
 
