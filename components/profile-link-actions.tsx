@@ -28,7 +28,7 @@ export function ProfileLinkActions({ url }: { url: string }) {
   }
 
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="mt-2 flex flex-wrap items-center gap-2">
       <button type="button" className={secondaryButton} onClick={() => void copy()}>
         Copy link
       </button>

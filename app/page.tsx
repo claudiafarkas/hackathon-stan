@@ -77,7 +77,8 @@ async function HomeContent({
   const incoming = connections.filter(
     (connection) => connection.status === "pending" && connection.requested_by !== currentUser?.id,
   );
-  const profileLink = currentUser ? profileUrl(await getPublicOrigin(), currentUser.id) : null;
+  const origin = await getPublicOrigin();
+  const profileLink = currentUser ? profileUrl(origin, currentUser.id) : null;
   const qrDataUrl = profileLink ? await profileQrDataUrl(profileLink) : null;
 
   const profile = (
@@ -144,6 +145,7 @@ async function HomeContent({
     <GraphWorkspace
       view={view}
       name={name}
+      origin={origin}
       scene={withMiniNetworks(layoutPersonalGraph(toLayoutGraph(graph)), networks)}
       rows={tableRows}
       events={graphLegendEvents(graph)}

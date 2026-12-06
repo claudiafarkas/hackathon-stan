@@ -10,7 +10,15 @@ import type { LaidOutEdge, LaidOutGraph, LaidOutNode } from "@/lib/graph-layout"
 const MIN_ZOOM = 0.45;
 const MAX_ZOOM = 3.2;
 
-export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; emphasis?: string[] | null }) {
+export function GraphCanvas({
+  scene,
+  emphasis = null,
+  origin,
+}: {
+  scene: LaidOutGraph;
+  emphasis?: string[] | null;
+  origin: string;
+}) {
   const frameRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<{
     pointerId: number;
@@ -481,6 +489,7 @@ export function GraphCanvas({ scene, emphasis = null }: { scene: LaidOutGraph; e
           left={bubble.left}
           top={bubble.top}
           maxHeight={bubble.maxHeight}
+          origin={origin}
           onClose={() => setSelectedId(null)}
         />
       ) : null}
@@ -524,6 +533,7 @@ function ProfileBubble({
   left,
   top,
   maxHeight,
+  origin,
   onClose,
 }: {
   node: LaidOutNode;
@@ -531,8 +541,10 @@ function ProfileBubble({
   left: number;
   top: number;
   maxHeight: number;
+  origin: string;
   onClose: () => void;
 }) {
+  const link = node.personId ? `${origin.replace(/\/+$/, "")}/u/${node.personId}` : null;
   return (
     <div
       data-bubble
@@ -573,6 +585,16 @@ function ProfileBubble({
               </a>
             </dd>
           </div>
+          {link ? (
+            <div>
+              <dt className="text-muted">LinkUp</dt>
+              <dd className="mt-0.5 break-all text-xs">
+                <a href={link} className="underline-offset-4 hover:underline">
+                  {link}
+                </a>
+              </dd>
+            </div>
+          ) : null}
           {node.linkedin_url ? (
             <div>
               <dt className="text-muted">LinkedIn</dt>

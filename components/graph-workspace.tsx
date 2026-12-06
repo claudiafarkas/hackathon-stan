@@ -9,6 +9,7 @@ export function GraphWorkspace({
   rows,
   events,
   connectError,
+  origin,
 }: {
   view: "graph" | "table";
   name: string | undefined;
@@ -16,6 +17,7 @@ export function GraphWorkspace({
   rows: GraphTableRow[];
   events: GraphLegendEvent[];
   connectError?: string;
+  origin: string;
 }) {
   return (
     <GraphStage
@@ -25,6 +27,7 @@ export function GraphWorkspace({
       rows={rows}
       events={events}
       connectError={connectError}
+      origin={origin}
     />
   );
 }

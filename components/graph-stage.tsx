@@ -36,6 +36,7 @@ export function GraphStage({
   rows,
   events,
   connectError,
+  origin,
 }: {
   view: "graph" | "table";
   name: string | undefined;
@@ -43,6 +44,7 @@ export function GraphStage({
   rows: GraphTableRow[];
   events: GraphLegendEvent[];
   connectError?: string;
+  origin: string;
 }) {
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -110,6 +112,7 @@ export function GraphStage({
             <ConnectionGraph
               scene={filtered}
               emphasis={emphasis}
+              origin={origin}
               emptyLabel={total === 0 ? "No confirmed connections yet." : undefined}
             />
           ) : visibleRows.length === 0 ? (

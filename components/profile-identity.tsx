@@ -106,6 +106,11 @@ export function ProfileIdentity({
         ) : null}
       </dl>
 
+      <p className="mt-3 break-all text-xs text-muted">
+        <a href={profileUrl} className="underline-offset-4 hover:text-ink hover:underline">
+          {profileUrl}
+        </a>
+      </p>
       <ProfileLinkActions url={profileUrl} />
 
       {notice}
