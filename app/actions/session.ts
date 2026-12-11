@@ -11,6 +11,8 @@ const SWITCHABLE_IDS = new Set<string>(SWITCHER_IDS);
 export async function signIn(formData: FormData) {
   if (!(await getDemoMode())) redirect("/signup");
   const userId = String(formData.get("userId") ?? "");
+  const requestedReturn = String(formData.get("returnTo") ?? "/");
+  const returnTo = requestedReturn.startsWith("/") && !requestedReturn.startsWith("//") ? requestedReturn : "/";
   if (SWITCHABLE_IDS.has(userId) && (await getUser(userId))) {
     const jar = await cookies();
     jar.set(SESSION_COOKIE, userId, {
@@ -21,5 +23,5 @@ export async function signIn(formData: FormData) {
       maxAge: 60 * 60 * 24 * 30,
     });
   }
-  redirect("/");
+  redirect(returnTo);
 }

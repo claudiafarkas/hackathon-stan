@@ -178,9 +178,12 @@ function FilterControls({
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0">
-        <div role="tablist" aria-label="Switch view" className="flex w-fit rounded-full bg-paper p-0.5">
+        <div className="flex items-center justify-between gap-2">
+          <div role="tablist" aria-label="Switch view" className="flex w-fit rounded-full bg-paper p-0.5">
           <ViewTab label="Graph" href={viewHref("graph", connectError)} selected={view === "graph"} />
           <ViewTab label="Table" href={viewHref("table", connectError)} selected={view === "table"} />
+          </div>
+          <span className="text-xs text-muted">{shown}/{total}</span>
         </div>
         <h2 className="mt-4 text-[1.65rem] font-semibold leading-tight tracking-tight text-ink">{title}</h2>
         <label className="mt-3 block">
@@ -195,7 +198,7 @@ function FilterControls({
         </label>
       </div>
 
-      <div className="mt-4 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]">
+      <div className="mt-4 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain pr-2 pb-5 [scrollbar-width:thin]">
         <fieldset className="min-w-0 border-0 p-0">
           <legend className="text-xs text-muted">Reach</legend>
           <div className="mt-2 flex w-fit rounded-full bg-paper p-0.5">
@@ -206,7 +209,7 @@ function FilterControls({
               Through them
             </Choice>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-muted">Through them means people your connections know.</p>
+          <p className="mt-1.5 truncate text-xs text-muted">Includes people your connections know.</p>
         </fieldset>
 
         <fieldset className="min-w-0 border-0 p-0">
@@ -219,9 +222,7 @@ function FilterControls({
               Close friends
             </Choice>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-muted">
-            Close friends are marked from a person's card. That stays off the public network.
-          </p>
+          <p className="mt-1.5 truncate text-xs text-muted">Private labels from person cards.</p>
         </fieldset>
 
         <fieldset className="min-w-0 border-0 p-0">
@@ -270,9 +271,7 @@ function FilterControls({
           }
         />
 
-        <p className="text-xs leading-relaxed text-muted">
-          A solid line is a real connection, kept on the path you came through. A dashed line is someone you could still reach.
-        </p>
+        <p className="truncate text-xs text-muted">Solid is connected · dashed is potential or pending.</p>
       </div>
 
       <div className="shrink-0 border-t border-line/80 pt-3">

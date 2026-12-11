@@ -135,7 +135,7 @@ export function MiniNetworkBoard({
   focusedIds: string[];
   onToggleFocus: (networkId: string) => void;
 }) {
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(false);
   const names = new Map(people.map((person) => [person.id, person.name]));
 
   return (
@@ -165,9 +165,7 @@ export function MiniNetworkBoard({
             />
           ))}
           <NewMiniNetwork />
-          <p className="text-xs leading-relaxed text-muted">
-            Click a network to highlight those people. Add someone from here, or from their card.
-          </p>
+          <p className="truncate text-xs text-muted">Select to highlight its people.</p>
         </div>
       ) : (
         <p className="mt-2 text-xs text-muted">

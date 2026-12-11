@@ -13,7 +13,7 @@ export function ScanProfile() {
     <>
       <button
         type="button"
-        className="inline-flex items-center justify-center rounded-2xl border border-white/80 bg-white/45 px-2.5 py-1 text-xs text-ink shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl transition duration-200 hover:bg-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:px-4 sm:py-1.5 sm:text-sm"
+        className="inline-flex items-center justify-center rounded-2xl border border-white/80 bg-white/45 px-2.5 py-1 text-xs text-ink shadow-[0_8px_24px_rgba(17,17,20,0.08)] backdrop-blur-xl transition duration-200 hover:bg-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue sm:px-4 sm:py-1.5 sm:text-sm"
         aria-label="Scan a profile"
         onClick={() => setOpen(true)}
       >
