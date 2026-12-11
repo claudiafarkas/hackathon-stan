@@ -113,6 +113,7 @@ export function GraphStage({
               scene={filtered}
               emphasis={emphasis}
               origin={origin}
+              searchQuery={filters.query}
               emptyLabel={total === 0 ? "No confirmed connections yet." : undefined}
             />
           ) : visibleRows.length === 0 ? (
