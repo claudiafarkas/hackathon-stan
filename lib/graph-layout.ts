@@ -230,7 +230,7 @@ function branchSummary(person: LayoutBranch, parentName: string | null): string 
     const opened = further.length === 0 ? "" : ` Further along: ${joinNames(further)}.`;
     return `A real connection, still ${person.degree} apart${through}.${opened}`;
   }
-  return `Not connected yet. ${person.degree} apart${through}.`;
+  return `Potential introduction. ${person.degree} apart${through}.`;
 }
 
 function separate(nodes: LaidOutNode[]) {

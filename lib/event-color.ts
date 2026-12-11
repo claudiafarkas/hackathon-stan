@@ -1,22 +1,24 @@
-// Stable per event id so the same gathering keeps its color
-// whether it is drawn from SQLite now or a later source.
-const PINNED: Record<string, string> = {
-  event_studio_night: "#3d6d96",
-  event_river_walk: "#c46b8a",
+// Event color is the only chromatic accent in the graph UI. Keep the demo
+// gathering palette centralized here so nodes, links, filters, and tables agree.
+export const EVENT_COLORS: Readonly<Record<string, string>> = {
+  event_studio_night: "#4F7CAC",
+  event_roof_picnic: "#8B6BB8",
+  event_founders_breakfast: "#C08A3E",
+  event_river_walk: "#C2667F",
 };
 
-const EXTRA = ["#2f6d66", "#c4844a", "#6b5ea8", "#3d7a8c", "#b25b4a"];
+const EVENT_FALLBACKS = ["#4F7CAC", "#8B6BB8", "#C08A3E", "#C2667F"] as const;
 
-export const POTENTIAL_COLOR = "#8a84b5";
-export const PENDING_COLOR = "#8d8278";
+export const POTENTIAL_COLOR = "#9A9AA1";
+export const PENDING_COLOR = "#7A7A82";
 
 export function eventColor(eventId: string | null | undefined): string {
   if (!eventId) return POTENTIAL_COLOR;
-  const pinned = PINNED[eventId];
+  const pinned = EVENT_COLORS[eventId];
   if (pinned) return pinned;
   let hash = 0;
   for (let index = 0; index < eventId.length; index += 1) {
     hash = (hash * 31 + eventId.charCodeAt(index)) >>> 0;
   }
-  return EXTRA[hash % EXTRA.length] ?? POTENTIAL_COLOR;
+  return EVENT_FALLBACKS[hash % EVENT_FALLBACKS.length] ?? POTENTIAL_COLOR;
 }

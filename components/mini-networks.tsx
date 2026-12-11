@@ -107,9 +107,9 @@ export function MiniNetworkMembership({
                 className={`inline-flex h-10 items-center gap-2 rounded-full border px-3 text-left text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
                   included ? "border-transparent text-ink" : "border-line bg-white/50 text-muted"
                 }`}
-                style={included ? { backgroundColor: `${network.color}2e` } : undefined}
+                style={included ? { backgroundColor: "rgba(17,17,20,0.08)" } : undefined}
               >
-                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: network.color }} />
+                <span aria-hidden className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: "#6B6B73" }} />
                 <span className="min-w-0 flex-1 truncate">{included ? `In ${network.name}` : `Add to ${network.name}`}</span>
               </button>
             );
@@ -226,9 +226,9 @@ function NetworkCard({
         className={`flex h-10 w-full items-center gap-2 rounded-full border px-3 text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
           focused ? "border-transparent text-white" : "border-line bg-white/70 text-muted"
         }`}
-        style={focused ? { backgroundColor: network.color } : undefined}
+        style={focused ? { backgroundColor: "#111114" } : undefined}
       >
-        {focused ? <Check /> : <span aria-hidden className="h-2 w-2 rounded-full opacity-50" style={{ backgroundColor: network.color }} />}
+        {focused ? <Check /> : <span aria-hidden className="h-2 w-2 rounded-full opacity-50" style={{ backgroundColor: "#6B6B73" }} />}
         <span className="min-w-0 flex-1 truncate text-left">{network.name}</span>
         <span className={focused ? "text-white/80" : "text-muted"}>{network.memberIds.length}</span>
       </button>

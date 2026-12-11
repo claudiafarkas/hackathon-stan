@@ -1,6 +1,6 @@
 # LinkUp
 
-Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Section 8, Google sign-in, is skipped. Section 9, the phone, is done. Section 10, the welcome, is in the app. Section 11, the profile, graph, and visibility pass, is in the app.
+Personal connection graph for a live demo. Product rules, data model, and the build sections are in [CONTEXT.md](./CONTEXT.md). Section 8, Google sign-in, is skipped. Section 9, the phone, is done. Sections 10 and 11 are in the app. Section 12 is the LinkUp card.
 
 Each new chat should read that file and implement one section only.
 

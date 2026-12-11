@@ -7,8 +7,8 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "A personal connection graph.",
     start_url: "/",
     display: "standalone",
-    background_color: "#f8f4f6",
-    theme_color: "#f8f4f6",
+    background_color: "#f4f4f5",
+    theme_color: "#f4f4f5",
     icons: [{ src: "/icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
   };
 }

@@ -375,7 +375,7 @@ export function GraphCanvas({
                 stroke={edge.color}
                 strokeWidth={screenUnits(edgeWeight(edge, scene) * (active ? 1.8 : 1), pixelsPerUnit)}
                 strokeLinecap="round"
-                strokeDasharray={edge.kind === "dotted" ? dotPattern(pixelsPerUnit) : undefined}
+                strokeDasharray={edge.kind === "dotted" || edge.kind === "pending" ? dotPattern(pixelsPerUnit) : undefined}
                 strokeOpacity={edge.opacity}
                 pointerEvents="none"
               />
@@ -420,7 +420,7 @@ export function GraphCanvas({
                   cy={node.y}
                   r={node.radius + screenUnits(6, pixelsPerUnit)}
                   fill="none"
-                  stroke={node.role === "viewer" ? "#2f6d66" : node.color}
+                  stroke={node.role === "viewer" ? "#111114" : node.color}
                   strokeOpacity={0.45}
                   strokeWidth={screenUnits(1.6, pixelsPerUnit)}
                   pointerEvents="none"
@@ -439,7 +439,7 @@ export function GraphCanvas({
                       : node.color
                 }
                 fillOpacity={node.role === "hub" ? 0.28 : node.private ? 0.35 : 1}
-                stroke={node.role === "viewer" ? "#2f6d66" : node.color}
+                stroke={node.role === "viewer" ? "#111114" : node.color}
                 strokeOpacity={node.private ? 0.4 : 1}
                 strokeWidth={screenUnits(node.role === "viewer" ? 2 : node.role === "pending" ? 1.75 : 1.25, pixelsPerUnit)}
               />
@@ -449,7 +449,7 @@ export function GraphCanvas({
                   cy={node.y}
                   r={node.radius + screenUnits(3.5, pixelsPerUnit)}
                   fill="none"
-                  stroke="#2f6d66"
+                  stroke="#111114"
                   strokeOpacity={0.9}
                   strokeWidth={screenUnits(1.6, pixelsPerUnit)}
                   pointerEvents="none"
@@ -462,7 +462,7 @@ export function GraphCanvas({
                   cy={node.y}
                   r={node.radius + screenUnits(5 + index * 3.5, pixelsPerUnit)}
                   fill="none"
-                  stroke={network.color}
+                  stroke="#6B6B73"
                   strokeOpacity={0.85}
                   strokeWidth={screenUnits(1.8, pixelsPerUnit)}
                   pointerEvents="none"
@@ -511,7 +511,7 @@ export function GraphCanvas({
       {caption ? (
         <p
           aria-live="polite"
-          className={`pointer-events-none absolute bottom-3 left-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl border border-white/80 bg-white/80 px-3 py-2 text-xs shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl ${
+          className={`pointer-events-none absolute bottom-3 left-3 z-10 max-w-[calc(100%-4.5rem)] rounded-2xl border border-white/80 bg-white/80 px-3 py-2 text-xs shadow-[0_8px_24px_rgba(17,17,20,0.08)] backdrop-blur-xl ${
             pointed ? "text-ink" : "text-muted"
           }`}
         >
@@ -556,7 +556,7 @@ function ZoomButton({
       aria-label={label}
       onPointerDown={(event) => event.stopPropagation()}
       onClick={onClick}
-      className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/80 bg-white/45 text-xl leading-none text-ink shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl transition duration-200 hover:bg-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+      className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/80 bg-white/45 text-xl leading-none text-ink shadow-[0_8px_24px_rgba(17,17,20,0.08)] backdrop-blur-xl transition duration-200 hover:bg-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
     >
       {children}
     </button>
@@ -586,12 +586,12 @@ function ProfileBubble({
       data-bubble
       role="dialog"
       aria-label={`${node.name} profile`}
-      className="absolute z-20 w-[min(17rem,calc(100%-1rem))] overflow-y-auto rounded-[24px] border border-white/80 bg-white/90 p-4 shadow-[0_18px_50px_rgba(90,70,120,0.16)] backdrop-blur-xl"
+      className="absolute z-20 w-[min(17rem,calc(100%-1rem))] overflow-y-auto rounded-[24px] border border-white/80 bg-white/90 p-4 shadow-[0_18px_50px_rgba(17,17,20,0.12)] backdrop-blur-xl"
       style={{ left, top, maxHeight }}
     >
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-medium" style={{ color: node.role === "viewer" ? "#2f6d66" : node.color }}>
+          <p className="text-xs font-medium" style={{ color: node.role === "viewer" ? "#111114" : node.color }}>
             {roleLabel(node)}
           </p>
           <h3 className="mt-1 text-lg font-semibold tracking-tight">{node.name}</h3>
@@ -769,7 +769,7 @@ function hoverCaption(scene: LaidOutGraph, hover: HoverTarget): string | null {
   if (!from || !to) return null;
   if (edge.kind === "network") return to.networkName ? `${to.name} · ${to.networkName}` : to.name;
   const further = to.degree >= from.degree ? to : from;
-  const kind = edge.kind === "pending" ? "Not connected yet" : distancePhrase(further);
+  const kind = edge.kind === "pending" ? "Pending" : distancePhrase(further);
   return to.eventName
     ? `${from.name} — ${to.name} · ${kind} · ${to.eventName}`
     : `${from.name} — ${to.name} · ${kind}`;
@@ -782,7 +782,7 @@ function hollowNode(node: LaidOutNode): boolean {
 
 function degreeCaption(node: LaidOutNode): string | null {
   if (node.role === "hub" || node.role === "member" || node.role === "viewer") return null;
-  if (node.role === "pending" || node.linkKind === "pending") return "(Not connected yet)";
+  if (node.role === "pending" || node.linkKind === "pending") return "(Pending)";
   const steps = Math.max(node.degree, 1);
   return `(${steps} ${steps === 1 ? "degree" : "degrees"} away)`;
 }

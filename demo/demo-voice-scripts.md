@@ -235,7 +235,7 @@ This is the same product once the graph has been used. Sarah has six connections
 
 <break time="5.0s" />
 
-Jonah is a real connection, drawn off Leo, because that is the path he was already on. Through Maya, the graph stops at five.
+Jonah is one of those six. He is drawn off Leo, because that is the path he was already on. Maya knows more people than that. The graph shows five of them.
 
 <break time="4.0s" />
 

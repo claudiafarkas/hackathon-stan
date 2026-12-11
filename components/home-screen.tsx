@@ -37,7 +37,7 @@ export function HomeScreen({
         <section aria-label="Graph" className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
           <button
             type="button"
-            className="absolute right-3 top-3 z-30 inline-flex h-11 items-center gap-2 rounded-2xl border border-white/80 bg-white/45 px-3 text-sm font-normal text-ink shadow-[0_8px_24px_rgba(90,70,120,0.12)] backdrop-blur-xl transition duration-200 hover:bg-white/75 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+            className="absolute right-3 top-3 z-30 inline-flex h-11 items-center gap-2 rounded-2xl border border-white/90 bg-white/60 px-3 text-sm font-normal text-ink shadow-[0_10px_30px_rgba(17,17,20,0.08)] backdrop-blur-xl transition duration-200 hover:bg-white/80 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
             aria-expanded={open}
             aria-controls="home-profile"
             onClick={() => setOpen((value) => !value)}
@@ -45,10 +45,10 @@ export function HomeScreen({
             <MenuIcon open={open} />
             Profile
           </button>
-          <div aria-hidden className="pointer-events-none absolute -left-16 top-8 h-72 w-72 rounded-full bg-[#ffb58a]/70 blur-3xl" />
-          <div aria-hidden className="pointer-events-none absolute left-[28%] top-[42%] h-80 w-80 rounded-full bg-[#cbb6ff]/55 blur-3xl" />
-          <div aria-hidden className="pointer-events-none absolute bottom-0 left-[8%] h-64 w-64 rounded-full bg-[#9ec8ff]/60 blur-3xl" />
-          <div aria-hidden className="pointer-events-none absolute top-16 right-[18%] h-56 w-56 rounded-full bg-[#ffb3d1]/55 blur-3xl" />
+          <div aria-hidden className="atmosphere-cloud pointer-events-none -left-24 top-6 h-80 w-[30rem]" />
+          <div aria-hidden className="atmosphere-cloud pointer-events-none left-[24%] top-[34%] h-72 w-[34rem] bg-[#8b8b92]/[0.13]" />
+          <div aria-hidden className="atmosphere-cloud pointer-events-none -bottom-20 left-[4%] h-80 w-[28rem] bg-[#a4a4aa]/[0.14]" />
+          <div aria-hidden className="atmosphere-cloud pointer-events-none right-[5%] top-10 h-64 w-[26rem] bg-[#77777e]/[0.12]" />
           <div className="relative flex h-full min-h-0 w-full flex-1 flex-col px-3 py-2 sm:px-4 [@media(min-height:640px)]:sm:px-8 [@media(min-height:640px)]:sm:py-5">
             {graph}
           </div>

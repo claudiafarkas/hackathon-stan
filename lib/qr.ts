@@ -8,7 +8,7 @@ export async function profileQrDataUrl(url: string): Promise<string> {
     margin: 1,
     width: 220,
     color: {
-      dark: "#16181d",
+      dark: "#111114",
       light: "#ffffff",
     },
   });

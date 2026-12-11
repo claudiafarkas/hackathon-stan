@@ -282,7 +282,7 @@ function layoutPerson(
     linkedin_url: person.linkedin_url,
     industry: person.industry,
     title: person.title,
-    color: "#16181d",
+    color: "#111114",
     eventName: null,
     eventId: null,
     viewerPublic: true,

@@ -90,7 +90,7 @@ export function GraphStage({
       <div className="flex items-center gap-2 pr-28 [@media(min-width:880px)_and_(min-height:640px)]:hidden">
         <button
           type="button"
-          className="inline-flex h-11 items-center gap-2 rounded-2xl border border-white/80 bg-white/70 px-3 text-sm text-ink shadow-[0_8px_24px_rgba(90,70,120,0.1)] backdrop-blur-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
+          className="inline-flex h-11 items-center gap-2 rounded-2xl border border-white/80 bg-white/70 px-3 text-sm text-ink shadow-[0_8px_24px_rgba(17,17,20,0.07)] backdrop-blur-xl focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue"
           aria-expanded={sheetOpen}
           onClick={() => setSheetOpen(true)}
         >
@@ -103,7 +103,7 @@ export function GraphStage({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 [@media(min-width:880px)_and_(min-height:640px)]:flex-row">
-        <aside className="hidden min-h-0 w-[17.5rem] shrink-0 flex-col overflow-hidden rounded-[28px] border border-white/80 bg-white/72 p-4 shadow-[0_16px_40px_rgba(90,70,120,0.08)] backdrop-blur-xl [@media(min-width:880px)_and_(min-height:640px)]:flex">
+        <aside className="hidden min-h-0 w-[17.5rem] shrink-0 flex-col overflow-hidden rounded-[28px] border border-white/80 bg-white/72 p-4 shadow-[0_16px_40px_rgba(17,17,20,0.06)] backdrop-blur-xl [@media(min-width:880px)_and_(min-height:640px)]:flex">
           <FilterControls {...controlProps} />
         </aside>
 
@@ -133,7 +133,7 @@ export function GraphStage({
             aria-label="Close filters"
             onClick={() => setSheetOpen(false)}
           />
-          <div className="relative flex h-[min(36rem,86dvh)] w-full flex-col overflow-hidden rounded-t-[28px] border border-white/80 bg-[#fbfafc] px-4 pt-3 pb-4 shadow-[0_-12px_40px_rgba(90,70,120,0.12)]">
+          <div className="relative flex h-[min(36rem,86dvh)] w-full flex-col overflow-hidden rounded-t-[28px] border border-white/80 bg-white/80 px-4 pt-3 pb-4 shadow-[0_-12px_40px_rgba(17,17,20,0.09)]">
             <div aria-hidden className="mx-auto mb-3 h-1 w-10 rounded-full bg-line" />
             <FilterControls {...controlProps} />
           </div>
@@ -346,7 +346,7 @@ function Choice({
       aria-pressed={pressed}
       onClick={onClick}
       className={`h-10 rounded-full px-3 text-sm transition duration-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue ${
-        pressed ? "bg-white text-ink shadow-[0_4px_14px_rgba(90,70,120,0.1)]" : "text-muted hover:text-ink"
+        pressed ? "bg-white text-ink shadow-[0_4px_14px_rgba(17,17,20,0.07)]" : "text-muted hover:text-ink"
       }`}
     >
       {children}
@@ -371,7 +371,7 @@ function ViewTab({ label, href, selected }: { label: string; href: string; selec
 
 function GraphTable({ rows }: { rows: GraphTableRow[] }) {
   return (
-    <div className="mt-2 min-h-0 flex-1 overflow-auto rounded-[28px] border border-white/80 bg-white/72 p-4 shadow-[0_16px_40px_rgba(90,70,120,0.08)] backdrop-blur-xl">
+    <div className="mt-2 min-h-0 flex-1 overflow-auto rounded-[28px] border border-white/80 bg-white/72 p-4 shadow-[0_16px_40px_rgba(17,17,20,0.06)] backdrop-blur-xl">
       <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
         <thead>
           <tr className="text-muted">

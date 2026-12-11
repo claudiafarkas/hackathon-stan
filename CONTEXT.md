@@ -36,6 +36,7 @@ If something this section depends on is missing, stop and say so. Do not invent 
 - Do not read a Gmail inbox, and do not turn Luma emails into connections. Google sign-in is written in Section 8 and is skipped. Do not build it.
 - Do not add messaging, search, shortest-path lookup to a named person, or contact import. Section 11 adds Common Ground as a page of explainable opportunities from real connections and events. It is not a ranked feed.
 - Do not invent an integration. If a Luma page cannot be parsed, show an error. The reliable demo input is the `.ics` file from the confirmation email.
+- The LinkUp card in Section 12 is an Apple Wallet pass of the person's profile. The exchange is that pass's QR, scanned by LinkUp. Two Wallet passes cannot tap each other. Do not build or demo phone-to-phone NFC.
 - Visual tone: personal, light, and quiet. Soft neutral background. Sparing blue, lavender, and teal. Rounded cards, subtle borders, generous space. No CRM dashboard, no gradients, no gamification.
 
 ## Stack
@@ -61,7 +62,7 @@ The live app is the demo project. Set `DEMO_MODE=true` there. A reset of the dem
 
 Server queries use the Supabase Postgres transaction pooler (`DATABASE_URL`, port 6543) and stay in `lib/db.ts`. The browser never receives the database URL or the service role key. Tables match the data model in this file, in Postgres.
 
-Section 8, Google sign-in, is skipped. Section 9, the phone, is done because the app already works on mobile. The next sections are 10, the welcome screen, then 11, the profile, graph, and visibility pass. Do not build Section 8 or revisit Section 9 while doing those.
+Section 8, Google sign-in, is skipped. Section 9, the phone, is done because the app already works on mobile. Sections 10 and 11 are already in the app. Section 12, the LinkUp card, is the next build. Do not build Section 8 or revisit Section 9 while doing that.
 
 ## Data model
 
@@ -321,6 +322,24 @@ Done when:
 - Common Ground lists two kinds of rows from the database, each with a plain reason. An event a confirmed connection has accepted and you have not, reasoned by that person's name. A reachable person, reasoned "via John" or whoever the link is. No scores, no popularity order, no invented events. An empty list says there is nothing to show yet.
 
 Do not add this pass in Sections 1–10.
+
+### Section 12 — LinkUp card
+
+Give each person a digital card they can keep in Apple Wallet and pull out at an event instead of opening LinkedIn. Build it after Section 11.
+
+The card holds the profile they already have: name, photo, email, the best way to contact them, industry, and title. Its QR is the same stable profile link the app already uses. After two people confirm, the card's back lists that meeting the way a bank card lists activity, and the open LinkUp graph shows the new line without a manual reload.
+
+Done when:
+
+- A profile can store a photo, a phone number, and a preferred contact of email, phone, or LinkedIn. Industry and title stay the fields already on the user. The pass shows those values. An empty optional field is left off the pass.
+- The signed-in person can add their card to Apple Wallet from their profile. The demo accounts can do this too. Sign-up does not wait on Google. The button stays available after the first add.
+- The pass is a signed `.pkpass`. The QR on it encodes `{origin}/u/{userId}` and nothing else. Scanning it with the existing LinkUp scanner opens that profile. It does not confirm a connection by itself.
+- Both people still confirm, by the Section 4 rules. The new connection still starts private on each side, per Section 11.
+- When they confirm, each open graph updates on its own. A refresh of the page is not required.
+- The back of each pass lists the newest confirmed meetings, up to five, newest first. A line names the person and the shared event when there is one, for example "John Hale · Studio Night." There is no amount, score, or count styled like a balance. Updating a pass goes through the PassKit web service.
+- The README says this needs an Apple Developer pass type certificate and the matching env vars. If those are missing, the profile explains that the card cannot be added yet. Do not offer a fake Add to Wallet button.
+
+Do not use NFC, NameDrop, or phone-to-phone beaming. Apple Wallet does not let a third-party pass tap another phone. Do not add Google Wallet in this section.
 
 ## Demo beat
 
